@@ -64,6 +64,112 @@ export function resolveBrandLogoUrl(storeName) {
   return null;
 }
 
+/**
+ * 依品牌特性與餐飲類別回傳無文字的精緻雙色食物／飲料向量圖示（供無官網圖片時顯示）
+ */
+export function getFallbackIconSvg(deal) {
+  const name = (deal?.brand || deal?.storeName || '').toLowerCase();
+  const cat = deal?.category || 'fastfood';
+
+  // 細分特定餐飲類型讓每個品牌都有貼切圖示（絕不使用文字）
+  let kind = cat;
+  if (/炸雞|胖老爹|肯德基|kfc|頂呱呱|香香雞/.test(name)) {
+    kind = 'chicken';
+  } else if (/subway|賽百味|漢堡|burger|摩斯|麥當勞/.test(name)) {
+    kind = 'burger';
+  } else if (/排骨|梁社漢|便當|八方|水餃|鍋貼/.test(name)) {
+    kind = 'bento';
+  } else if (/壽司|sushi/.test(name)) {
+    kind = 'sushi';
+  }
+
+  const svgs = {
+    // 珍奶手搖杯
+    boba: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M18.5 4.5 L16.5 14" />
+      <path d="M8.5 10.5 H23.5" />
+      <path d="M10.5 10.5 C11.5 7 20.5 7 21.5 10.5" />
+      <path d="M10 10.5 L11.8 25 C12 26.7 13.4 27.5 15 27.5 H17 C18.6 27.5 20 26.7 20.2 25 L22 10.5" fill="currentColor" fill-opacity="0.14" />
+      <circle cx="14" cy="23" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="17.8" cy="23.4" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="16" cy="20.2" r="1.1" fill="currentColor" stroke="none" />
+    </svg>`,
+
+    // 熱拿鐵咖啡杯
+    coffee: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M7 13 H21 V20.5 C21 24.4 17.9 27 14 27 C10.1 27 7 24.4 7 20.5 V13 Z" fill="currentColor" fill-opacity="0.14" />
+      <path d="M21 15 H23.2 C25 15 26 16.2 26 17.8 C26 19.4 25 20.5 23.2 20.5 H21" />
+      <path d="M11 8.5 C11 6.8 12.2 6.6 12.2 5" />
+      <path d="M16 8.5 C16 6.8 17.2 6.6 17.2 5" />
+    </svg>`,
+
+    // 漢堡／潛艇堡
+    burger: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M6.5 15 C6.5 9.2 25.5 9.2 25.5 15 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M5.5 18.5 Q9 16.8 12.5 18.5 T19.5 18.5 T26.5 18.5" />
+      <path d="M7 22 H25 V23.2 C25 25 23.5 26 21.5 26 H10.5 C8.5 26 7 25 7 23.2 V22 Z" fill="currentColor" fill-opacity="0.14" />
+      <circle cx="13" cy="12" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="11.2" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="19.8" cy="12.2" r="0.9" fill="currentColor" stroke="none" />
+    </svg>`,
+
+    // 酥脆炸雞腿
+    chicken: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M19.5 6.5 C23.2 6.5 26 9.3 26 13 C26 16.5 23.2 19.2 19.6 19.5 L14.5 21.5 C13.2 22 11.7 21.5 11.1 20.3 L10.7 19.6 C10.1 18.4 10.6 16.9 11.8 16.3 L13.8 11.4 C14.5 8.5 16.8 6.5 19.5 6.5 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M11.2 20.6 L7.6 24.2" />
+      <circle cx="6.8" cy="23.5" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="25.2" r="1.4" fill="currentColor" stroke="none" />
+    </svg>`,
+
+    // 排骨便當／熱食碗
+    bento: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <rect x="5.5" y="9" width="21" height="15" rx="4" fill="currentColor" fill-opacity="0.14" />
+      <path d="M15 9 V24" />
+      <path d="M15 16.5 H26.5" />
+      <circle cx="10.2" cy="16.5" r="2.2" fill="currentColor" fill-opacity="0.35" stroke="none" />
+    </svg>`,
+
+    // 速食預設
+    fastfood: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M6.5 15 C6.5 9.2 25.5 9.2 25.5 15 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M6 18.5 H26" />
+      <path d="M7 22 H25 V23.2 C25 25 23.5 26 21.5 26 H10.5 C8.5 26 7 25 7 23.2 V22 Z" fill="currentColor" fill-opacity="0.14" />
+    </svg>`,
+
+    // 日式拉麵
+    japanese: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M6 16 H26 C26 22 21.5 26 16 26 C10.5 26 6 22 6 16 Z" fill="currentColor" fill-opacity="0.15" />
+      <path d="M12 26 H20" />
+      <path d="M14 12 L25 7.5" />
+      <path d="M15.5 14.2 L26 10.5" />
+      <path d="M10 16 C11 12.8 15 12.8 16 16" />
+    </svg>`,
+
+    // 握壽司
+    sushi: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M6.5 18 C6.5 12 25.5 12 25.5 18 C25.5 21.2 22.5 22.8 16 22.8 C9.5 22.8 6.5 21.2 6.5 18 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M13.5 13.2 V22.8 M18.5 13.2 V22.8" />
+      <path d="M8.5 22.4 C8.5 25.2 23.5 25.2 23.5 22.4" />
+    </svg>`,
+
+    // 鍋物燒肉（冒煙小火鍋）
+    hotpot: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M7.5 16 H24.5 V20.5 C24.5 24 21.5 26.5 16 26.5 C10.5 26.5 7.5 24 7.5 20.5 V16 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M5 17.5 H7.5 M24.5 17.5 H27" />
+      <path d="M10 16 C11.2 12 20.8 12 22 16" />
+      <path d="M13 9 C13 7.4 14 7.2 14 5.8 M18.5 9 C18.5 7.4 19.5 7.2 19.5 5.8" />
+    </svg>`,
+
+    // 早午餐（可頌）
+    brunch: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="brand-fallback-svg" aria-hidden="true">
+      <path d="M6 21 C5.2 14 11 10 16 10 C21 10 26.8 14 26 21 C25.2 23.5 22.2 23 20 20.8 C18 19 14 19 12 20.8 C9.8 23 6.8 23.5 6 21 Z" fill="currentColor" fill-opacity="0.16" />
+      <path d="M12.2 11 L13.8 19.6 M19.8 11 L18.2 19.6" />
+    </svg>`
+  };
+
+  return svgs[kind] || svgs.fastfood;
+}
+
 export const DEAL_TYPES = [
   { id: 'all', label: '不限類型' },
   { id: 'bogo', label: '買一送一' },

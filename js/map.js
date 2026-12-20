@@ -5,7 +5,7 @@
  * - 支援定位雷達圈、卡片懸停聯動、拖曳後「搜尋此區域」觸發
  */
 
-import { CATEGORIES } from '../data/deals.js';
+import { CATEGORIES, getFallbackIconSvg } from '../data/deals.js';
 import { formatDistance } from './geo.js';
 
 const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
@@ -392,7 +392,7 @@ export function buildMapPreviewCardHtml(deal, isSaved) {
     <div class="map-preview-header">
       <div class="map-preview-brand">
         <span class="brand-badge-sm" style="background:${deal.brandBg};color:${deal.brandColor}">
-          <span class="brand-fallback-mark">${deal.shortMark}</span>
+          <span class="brand-fallback-mark">${getFallbackIconSvg(deal)}</span>
           ${logoHtml}
         </span>
         <div class="map-preview-titles">

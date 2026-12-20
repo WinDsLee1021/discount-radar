@@ -4,7 +4,7 @@
  * 雙向互動地圖（含點擊即時查詢與地圖內即時更新）、收藏管理與社群優惠回報。
  */
 
-import { CATEGORIES, PRESET_AREAS, resolveDealDates, resolveBrandLogoUrl } from '../data/deals.js';
+import { CATEGORIES, PRESET_AREAS, resolveDealDates, resolveBrandLogoUrl, getFallbackIconSvg } from '../data/deals.js';
 import {
   getCurrentPosition,
   reverseGeocode,
@@ -832,7 +832,7 @@ function buildBrandAvatarInner(deal) {
   const logoHtml = deal.logoUrl
     ? `<img class="brand-logo-img" src="${escapeHtml(deal.logoUrl)}" alt="" loading="lazy" onload="if(this.naturalWidth>=24){this.classList.add('is-loaded');this.parentElement.classList.add('has-logo');}" onerror="this.remove();" />`
     : '';
-  return `<span class="brand-fallback-mark">${escapeHtml(deal.shortMark)}</span>${logoHtml}`;
+  return `<span class="brand-fallback-mark">${getFallbackIconSvg(deal)}</span>${logoHtml}`;
 }
 
 function renderDealsGrid(filtered) {

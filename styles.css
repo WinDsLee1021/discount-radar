@@ -1155,6 +1155,21 @@ button {
   opacity: 0;
 }
 
+.brand-fallback-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.16s ease;
+}
+
+.brand-fallback-svg {
+  width: 62%;
+  height: 62%;
+  display: block;
+}
+
 .brand-logo-img {
   position: absolute;
   inset: 5px;
