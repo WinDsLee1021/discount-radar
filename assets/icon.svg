@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="饗省雷達 Discount Radar">
+  <defs>
+    <!-- 品牌暖珊瑚橘漸層背景 -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF8E5E" />
+      <stop offset="48%" stop-color="#F05A37" />
+      <stop offset="100%" stop-color="#D5371D" />
+    </linearGradient>
+
+    <!-- 左上柔霧暖光暈 -->
+    <radialGradient id="topGlow" cx="24%" cy="18%" r="64%">
+      <stop offset="0%" stop-color="#FFE1CA" stop-opacity="0.45" />
+      <stop offset="55%" stop-color="#FF8C5A" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#F05A37" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 雷達右上掃描光束扇形 -->
+    <linearGradient id="sweepGrad" x1="256" y1="256" x2="404" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFF5D6" stop-opacity="0.46" />
+    </linearGradient>
+
+    <!-- 餐具立體柔和陰影 -->
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#8C1D0B" flood-opacity="0.28" />
+    </filter>
+
+    <!-- 雷達優惠目標發光光暈 -->
+    <radialGradient id="pingGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFDF0" stop-opacity="1" />
+      <stop offset="45%" stop-color="#FFE082" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#FFE082" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 滿版底板（iOS / Android 主畫面裁切無白邊；網頁端套用圓角） -->
+  <rect width="512" height="512" fill="url(#bgGrad)" />
+  <rect width="512" height="512" fill="url(#topGlow)" />
+
+  <!-- 雷達同心圓波紋與十字刻度 -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <circle cx="256" cy="256" r="192" stroke-opacity="0.28" stroke-width="8" />
+    <circle cx="256" cy="256" r="138" stroke-opacity="0.44" stroke-width="7.5" stroke-dasharray="610 110" transform="rotate(-14 256 256)" />
+    <!-- 四方位準星刻度 -->
+    <line x1="256" y1="64" x2="256" y2="104" stroke-opacity="0.38" stroke-width="7" />
+    <line x1="256" y1="408" x2="256" y2="448" stroke-opacity="0.38" stroke-width="7" />
+    <line x1="64" y1="256" x2="104" y2="256" stroke-opacity="0.38" stroke-width="7" />
+    <line x1="408" y1="256" x2="448" y2="256" stroke-opacity="0.38" stroke-width="7" />
+  </g>
+
+  <!-- 雷達右上掃描扇形與指針 -->
+  <path d="M256 256 L256 64 A192 192 0 0 1 408 138 Z" fill="url(#sweepGrad)" />
+  <line x1="256" y1="256" x2="396" y2="144" stroke="#FFF9E6" stroke-opacity="0.82" stroke-width="6.5" stroke-linecap="round" />
+
+  <!-- 雷達鎖定目標（位於右上角開放空間，與餐具留出舒適呼吸距離） -->
+  <circle cx="378" cy="158" r="36" fill="url(#pingGlow)" />
+  <circle cx="378" cy="158" r="15" fill="#FFFFFF" />
+  <circle cx="378" cy="158" r="7" fill="#FF9F1C" />
+
+  <!-- 視覺居中對稱的現代極簡餐具（左叉子中心 x=204、右湯匙中心 x=308，整體嚴格置中於 x=256） -->
+  <g filter="url(#softShadow)" fill="#FFFFFF">
+    <!-- 左側現代圓潤三齒叉子（中心 x=204） -->
+    <path d="
+      M172 152
+      C177.5 152 182 156.5 182 162
+      V208
+      H194
+      V162
+      C194 156.5 198.5 152 204 152
+      C209.5 152 214 156.5 214 162
+      V208
+      H226
+      V162
+      C226 156.5 230.5 152 236 152
+      C241.5 152 246 156.5 246 162
+      V216
+      C246 240 232 256 218 262
+      V350
+      C218 359 211.7 366 204 366
+      C196.3 366 190 359 190 350
+      V262
+      C176 256 162 240 162 216
+      V162
+      C162 156.5 166.5 152 172 152 Z
+    " />
+
+    <!-- 右側現代水滴湯匙（中心 x=308） -->
+    <path d="
+      M308 150
+      C332 150 347 175 347 208
+      C347 236 335 256 322 262
+      V350
+      C322 359 315.7 366 308 366
+      C300.3 366 294 359 294 350
+      V262
+      C281 256 269 236 269 208
+      C269 175 284 150 308 150 Z
+    " />
+  </g>
+</svg>
