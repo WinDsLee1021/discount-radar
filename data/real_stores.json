@@ -1,5 +1,4 @@
 [
-  { "id": "osm-cl-01", "name": "甘淋良茶", "lat": 25.05728, "lng": 121.38166, "osmType": "tea", "address": "龜山區樂善里文德路90號" },
   { "id": "osm-cl-02", "name": "八方雲集", "lat": 25.05725, "lng": 121.38174, "osmType": "fast_food", "address": "龜山區文德路" },
   { "id": "osm-cl-03", "name": "八方雲集", "lat": 25.04037, "lng": 121.38757, "osmType": "fast_food", "address": "龜山區文青路" },
   { "id": "osm-cl-04", "name": "星巴克", "lat": 25.04987, "lng": 121.37520, "osmType": "cafe", "address": "龜山區文化二路" },
@@ -8,18 +7,7 @@
   { "id": "osm-cl-07", "name": "弘爺漢堡", "lat": 25.03944, "lng": 121.38995, "osmType": "fast_food", "address": "龜山區文青路" },
   { "id": "osm-cl-08", "name": "胖老爹美式炸雞", "lat": 25.03918, "lng": 121.39018, "osmType": "fast_food", "address": "龜山區文青路" },
   { "id": "osm-cl-09", "name": "六扇門時尚湯鍋", "lat": 25.05742, "lng": 121.37334, "osmType": "restaurant", "address": "龜山區文化一路" },
-  { "id": "osm-cl-10", "name": "尚の島早午餐", "lat": 25.05448, "lng": 121.37986, "osmType": "restaurant", "address": "龜山區文明路" },
-  { "id": "osm-cl-11", "name": "優儷活力早餐屋", "lat": 25.05672, "lng": 121.37983, "osmType": "restaurant", "address": "龜山區文安街" },
-  { "id": "osm-cl-12", "name": "均君中西式早餐", "lat": 25.05690, "lng": 121.38029, "osmType": "restaurant", "address": "龜山區文德路" },
   { "id": "osm-cl-13", "name": "梁社漢排骨", "lat": 25.04025, "lng": 121.38914, "osmType": "restaurant", "address": "龜山區文青路" },
-  { "id": "osm-cl-14", "name": "海海人生餐酒館", "lat": 25.04706, "lng": 121.38793, "osmType": "restaurant", "address": "龜山區樂善一路" },
-  { "id": "osm-cl-15", "name": "老周鹹酥雞", "lat": 25.04158, "lng": 121.38813, "osmType": "restaurant", "address": "龜山區文青路" },
-  { "id": "osm-cl-16", "name": "普天香香鋪(元美小吃店-蚵仔煎)", "lat": 25.05492, "lng": 121.38080, "osmType": "restaurant", "address": "龜山區文光街" },
-  { "id": "osm-cl-17", "name": "敘事咖啡", "lat": 25.03935, "lng": 121.39070, "osmType": "cafe", "address": "龜山區文青路" },
-  { "id": "osm-cl-18", "name": "黑水號咖啡廳", "lat": 25.03904, "lng": 121.39412, "osmType": "cafe", "address": "龜山區文青路" },
-  { "id": "osm-cl-19", "name": "沈家豆漿", "lat": 25.03975, "lng": 121.38883, "osmType": "cafe", "address": "龜山區文青路" },
-  { "id": "osm-cl-20", "name": "越南小吃 QUAN AN VIET NAM", "lat": 25.03896, "lng": 121.38807, "osmType": "restaurant", "address": "龜山區文青二路" },
-  { "id": "osm-cl-21", "name": "小南亭", "lat": 25.05394, "lng": 121.37499, "osmType": "restaurant", "address": "龜山區復興三路" },
   { "id": "osm-lk-01", "name": "50嵐", "lat": 25.05930, "lng": 121.36920, "osmType": "tea", "address": "龜山區復興一路" },
   { "id": "osm-lk-02", "name": "星巴克", "lat": 25.05940, "lng": 121.36550, "osmType": "cafe", "address": "龜山區復興一路" },
   { "id": "osm-lk-03", "name": "麥當勞", "lat": 25.05840, "lng": 121.36660, "osmType": "fast_food", "address": "龜山區復興一路" },
@@ -28,6 +16,5 @@
   { "id": "osm-lk-06", "name": "屯京拉麵", "lat": 25.07010, "lng": 121.36600, "osmType": "restaurant", "address": "林口區文化三路一段" },
   { "id": "osm-lk-07", "name": "千葉火鍋", "lat": 25.05630, "lng": 121.36230, "osmType": "restaurant", "address": "龜山區復興一路" },
   { "id": "osm-lk-08", "name": "火鍋世家", "lat": 25.05530, "lng": 121.36890, "osmType": "restaurant", "address": "龜山區文化二路" },
-  { "id": "osm-lk-09", "name": "22:02 火鍋樂活", "lat": 25.06640, "lng": 121.36140, "osmType": "restaurant", "address": "林口區文化三路一段" },
-  { "id": "osm-lk-10", "name": "利可早午餐", "lat": 25.06000, "lng": 121.36360, "osmType": "restaurant", "address": "龜山區復興街" }
+  { "id": "osm-lk-09", "name": "22:02 火鍋樂活", "lat": 25.06640, "lng": 121.36140, "osmType": "restaurant", "address": "林口區文化三路一段" }
 ]

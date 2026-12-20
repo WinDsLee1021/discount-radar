@@ -305,13 +305,15 @@ function bindEvents() {
     renderAllViews();
   });
 
-  // 「僅看優惠」開關
-  el.btnOnlyPromo.addEventListener('click', () => {
-    state.onlyPromo = !state.onlyPromo;
-    el.btnOnlyPromo.classList.toggle('is-active', state.onlyPromo);
-    el.btnOnlyPromo.setAttribute('aria-pressed', String(state.onlyPromo));
-    renderAllViews();
-  });
+  // 「僅看優惠」開關（若存在才綁定）
+  if (el.btnOnlyPromo) {
+    el.btnOnlyPromo.addEventListener('click', () => {
+      state.onlyPromo = !state.onlyPromo;
+      el.btnOnlyPromo.classList.toggle('is-active', state.onlyPromo);
+      el.btnOnlyPromo.setAttribute('aria-pressed', String(state.onlyPromo));
+      renderAllViews();
+    });
+  }
 
   // 重新掃描（清單頂部按鈕）
   el.btnRescan.addEventListener('click', () => {
@@ -344,8 +346,10 @@ function bindEvents() {
   el.btnResetFilters.addEventListener('click', () => {
     state.category = 'all';
     state.onlyPromo = false;
-    el.btnOnlyPromo.classList.remove('is-active');
-    el.btnOnlyPromo.setAttribute('aria-pressed', 'false');
+    if (el.btnOnlyPromo) {
+      el.btnOnlyPromo.classList.remove('is-active');
+      el.btnOnlyPromo.setAttribute('aria-pressed', 'false');
+    }
     state.searchQuery = '';
     el.searchInput.value = '';
     el.btnClearSearch.classList.add('hidden');
@@ -763,17 +767,12 @@ function renderCategoryTabs(allNearby) {
 
 function renderScanStatus(count) {
   el.resultCount.textContent = String(count);
-  const allNearby = getAllMergedDeals();
-  const promoCount = allNearby.filter((d) => d.hasOfficialPromo).length;
-  if (el.onlyPromoLabel) {
-    el.onlyPromoLabel.textContent = promoCount > 0 ? `僅看優惠 (${promoCount})` : '僅看優惠';
-  }
   const timeSuffix = state.lastUpdatedAt ? ` · ${state.lastUpdatedAt.slice(0, 5)} 更新` : '';
   if (state.liveOsmMatches > 0) {
-    el.scanModeBadge.textContent = `真實 GPS 門市 · ${promoCount} 檔檔期優惠${timeSuffix}`;
+    el.scanModeBadge.textContent = `連鎖真實 GPS 門市${timeSuffix}`;
     el.scanModeBadge.classList.remove('is-curated');
   } else {
-    el.scanModeBadge.textContent = '此範圍暫無實景門市資料，請擴大範圍或切至地圖點選';
+    el.scanModeBadge.textContent = '此範圍暫無連鎖品牌門市，請擴大範圍或切至地圖點選';
     el.scanModeBadge.classList.add('is-curated');
   }
 }

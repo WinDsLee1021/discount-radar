@@ -211,104 +211,40 @@ function buildDealsFromRealPOIs(pois, centerLat, centerLng) {
     const walkMinutes = estimateWalkMinutes(dist);
     const matched = matchBrandDeal(poi.name);
 
-    if (matched) {
-      // 同品牌最多顯示最近的 2 間分店，讓地圖乾淨又具選擇性
-      const count = brandCount.get(matched.id) || 0;
-      if (count >= 2) continue;
-      brandCount.set(matched.id, count + 1);
-      matchedPromoCount++;
-
-      const dates = resolveDealDates(matched);
-      // 保留真實門市名（例如「50嵐」或「路易莎咖啡」），附帶真實街道名以便區分分店
-      const displayStore = poi.address && !poi.name.includes(poi.address)
-        ? `${poi.name}（${poi.address}）`
-        : poi.name;
-
-      items.push({
-        ...matched,
-        ...dates,
-        instanceId: `gps-${poi.id}`,
-        brand: poi.name,
-        logoUrl: resolveBrandLogoUrl(poi.name),
-        storeName: displayStore,
-        address: poi.address || '真實定位街道門市',
-        lat: poi.lat,
-        lng: poi.lng,
-        distance: dist,
-        walkMinutes,
-        hasOfficialPromo: true,
-        sourceType: 'live_osm',
-        sourceLabel: '真實 GPS 門市配對',
-        searchQuery: `${poi.name} 最新優惠 活動`
-      });
-    } else {
-      const category = inferCategoryFromPOI(poi);
-      // 避免過多同類未配對店淹沒清單，總筆數控制在 36 筆內
-      if (items.length >= 36) continue;
-
-      const isBoba = category === 'boba';
-      const isCoffee = category === 'coffee';
-      const isDrink = isBoba || isCoffee;
-
-      const catStyle = {
-        boba: { color: '#1E9B6B', bg: '#ECFDF5', badge: '環保杯折$5', label: '手搖飲品' },
-        coffee: { color: '#B4692D', bg: '#FEF5EC', badge: '環保杯折$5', label: '咖啡甜點' },
-        fastfood: { color: '#D97706', bg: '#FFFBEB', badge: '附近速食', label: '速食炸物' },
-        japanese: { color: '#E11D48', bg: '#FFF1F2', badge: '附近日料', label: '日式料理' },
-        hotpot: { color: '#DC2626', bg: '#FEF2F2', badge: '附近鍋物', label: '鍋物燒肉' },
-        brunch: { color: '#0284C7', bg: '#F0F9FF', badge: '附近早午餐', label: '早午餐' },
-        local: { color: '#7C3AED', bg: '#F5F3FF', badge: '在地好店', label: '在地小吃' }
-      }[category] || { color: '#F05A37', bg: '#FFF1ED', badge: '在地好店', label: '周邊餐飲' };
-
-      const addrText = poi.address || '鄰近街道門市';
-
-      items.push({
-        id: `poi-${poi.id}`,
-        instanceId: `gps-${poi.id}`,
-        brand: poi.name,
-        logoUrl: resolveBrandLogoUrl(poi.name),
-        storeName: poi.address ? `${poi.name}（${poi.address}）` : poi.name,
-        shortMark: poi.name.slice(0, 1),
-        brandColor: catStyle.color,
-        brandBg: catStyle.bg,
-        category,
-        dealType: isDrink ? 'member' : 'local_spot',
-        badge: catStyle.badge,
-        pinLabel: isDrink ? '折$5' : poi.name.slice(0, 4),
-        title: isDrink
-          ? `自備環保杯享 $5 折抵・查看門市現場活動`
-          : `${addrText}・實景${catStyle.label}門市`,
-        summary: isDrink
-          ? `位於${addrText}，外帶自備環保杯享常態 $5 折扣；點擊可一鍵查核店家最新社群優惠與導航。`
-          : `位於${addrText}，為實景地圖核實之真實在地餐廳，點擊可查看導航與搜尋最新菜單／現場活動。`,
-        savingAmount: isDrink ? 5 : 0,
-        discountScore: isDrink ? 68 : 40,
-        popularity: 72,
-        code: null,
-        howToUse: isDrink
-          ? '外帶自備環保杯結帳即現折 $5；限定活動請點擊「查核最新官方公告」查詢。'
-          : '點擊下方「查核最新官方公告」快速查詢該店最新評論、菜單與現場優惠。',
-        startStr: '',
-        endStr: '',
-        dateRange: isDrink ? '常態環保杯折抵' : '依門市現場公告',
-        daysLeft: 999,
-        isUrgent: false,
-        hasOfficialPromo: false,
-        tags: [catStyle.label, isDrink ? '環保杯折$5' : '實景核實'],
-        notes: [
-          `實景 GPS 座標：${poi.lat.toFixed(5)}, ${poi.lng.toFixed(5)}（OpenStreetMap 圖資）。`,
-          '此店家暫無連鎖統一檔期代碼，現場特價請依門市現場公告或粉專為準。'
-        ],
-        address: addrText,
-        lat: poi.lat,
-        lng: poi.lng,
-        distance: dist,
-        walkMinutes,
-        sourceType: 'live_osm',
-        sourceLabel: '在地實景門市',
-        searchQuery: `${poi.name} 優惠 活動 菜單`
-      });
+    if (!matched) {
+      // 取消顯示非連鎖獨立餐廳與在地小吃，僅呈現真實存在的台灣連鎖品牌門市優惠
+      continue;
     }
+
+    // 同品牌最多顯示最近的 2 間分店，讓地圖乾淨又具選擇性
+    const count = brandCount.get(matched.id) || 0;
+    if (count >= 2) continue;
+    brandCount.set(matched.id, count + 1);
+    matchedPromoCount++;
+
+    const dates = resolveDealDates(matched);
+    // 保留真實門市名（例如「50嵐」或「路易莎咖啡」），附帶真實街道名以便區分分店
+    const displayStore = poi.address && !poi.name.includes(poi.address)
+      ? `${poi.name}（${poi.address}）`
+      : poi.name;
+
+    items.push({
+      ...matched,
+      ...dates,
+      instanceId: `gps-${poi.id}`,
+      brand: poi.name,
+      logoUrl: resolveBrandLogoUrl(poi.name),
+      storeName: displayStore,
+      address: poi.address || '真實定位街道門市',
+      lat: poi.lat,
+      lng: poi.lng,
+      distance: dist,
+      walkMinutes,
+      hasOfficialPromo: true,
+      sourceType: 'live_osm',
+      sourceLabel: '連鎖真實 GPS 門市',
+      searchQuery: `${poi.name} 最新優惠 活動`
+    });
   }
 
   return { deals: items, matchedPromoCount };
