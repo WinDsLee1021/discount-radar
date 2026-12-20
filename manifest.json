@@ -1,0 +1,11 @@
+{
+  "name": "饗省雷達 Discount Radar｜附近餐廳與手搖飲優惠",
+  "short_name": "饗省雷達",
+  "description": "即時定位查詢附近餐廳與手搖飲近期優惠，支援地圖雙指滑動與點擊查詢。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#F05A37",
+  "lang": "zh-Hant"
+}

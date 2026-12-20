@@ -1,0 +1,16 @@
+# Python 暫存
+__pycache__/
+*.py[cod]
+*.log
+
+# 機密與環境變數
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+
+# 作業系統暫存
+.DS_Store
+Thumbs.db
+desktop.ini

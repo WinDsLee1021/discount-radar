@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>饗省雷達 Discount Radar｜附近餐廳與手搖飲近期優惠</title>
+  <meta name="description" content="即時定位查詢附近餐廳、手搖飲、咖啡甜點、速食與火鍋近期優惠，一鍵複製優惠碼、地圖導航與收藏省錢清單。" />
+  <meta name="theme-color" content="#F05A37" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- 字體：Plus Jakarta Sans + 繁體中文 Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet 互動地圖樣式 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- 主樣式（一律採用相對路徑，支援本機與 GitHub Pages） -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部玻璃感導覽列 -->
+    <header class="top-header">
+      <div class="header-left">
+        <a href="./" class="brand-logo" aria-label="饗省雷達 Discount Radar 首頁">
+          <span class="logo-mark" aria-hidden="true">
+            <i data-lucide="radar"></i>
+          </span>
+          <span class="logo-text-group">
+            <span class="logo-title-row">
+              <span class="logo-title">饗省雷達</span>
+              <span class="logo-en">Discount Radar</span>
+            </span>
+            <span class="logo-subtitle">附近美食手搖優惠</span>
+          </span>
+        </a>
+
+        <!-- 即時定位當前位置膠囊 ＋ 地名精準搜尋彈層 -->
+        <div class="location-control" id="locationControl">
+          <button type="button" id="btnLocateMe" class="locate-pill" title="點擊重新定位或輸入地名精準校準">
+            <span class="locate-dot" id="locateDot"></span>
+            <i data-lucide="map-pin" class="icon-sm"></i>
+            <span id="locationText" class="location-text">偵測位置中…</span>
+            <i data-lucide="chevron-down" class="icon-xs locate-action-icon"></i>
+          </button>
+
+          <div id="locationPopover" class="location-popover hidden" role="dialog" aria-label="設定查詢位置">
+            <div class="loc-pop-header">
+              <span class="loc-pop-title">設定查詢位置</span>
+              <button type="button" id="btnTriggerGps" class="btn-gps-now">
+                <i data-lucide="crosshair" class="icon-xs"></i>
+                <span>重抓目前 GPS</span>
+              </button>
+            </div>
+            <form id="geocodeForm" class="loc-search-row">
+              <input
+                type="text"
+                id="geocodeInput"
+                class="loc-search-input"
+                placeholder="輸入村里、路名或地標（如：龜山長樂里）"
+                autocomplete="off"
+              />
+              <button type="submit" id="btnGeocodeSubmit" class="loc-search-btn">搜尋</button>
+            </form>
+            <div id="geocodeResults" class="loc-results hidden"></div>
+            <div class="loc-pop-foot">
+              <button type="button" id="btnPickOnMap" class="loc-map-pick-btn">
+                <i data-lucide="map" class="icon-xs"></i>
+                <span>直接到地圖上點選精確位置</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央智慧搜尋列 -->
+      <div class="header-search">
+        <i data-lucide="search" class="search-icon"></i>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="搜尋品牌、手搖品項或「買一送一」「星巴克」「珍奶」…"
+          autocomplete="off"
+        />
+        <button type="button" id="btnClearSearch" class="search-clear hidden" aria-label="清除搜尋">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <!-- 右側快速操作 -->
+      <div class="header-actions">
+        <button type="button" id="btnOpenReport" class="btn-soft">
+          <i data-lucide="plus-circle" class="icon-sm"></i>
+          <span>回報優惠</span>
+        </button>
+        <button type="button" id="btnOpenSaved" class="btn-outline-pill" aria-label="查看我的收藏">
+          <i data-lucide="heart" class="icon-sm"></i>
+          <span>收藏</span>
+          <span id="savedCountBadge" class="count-badge hidden">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 分類膠囊列 ＋ 範圍與排序控制 -->
+    <section class="filter-bar" aria-label="餐飲分類與範圍排序">
+      <div class="filter-main-row">
+        <div class="category-scroll" id="categoryTabs" role="tablist">
+          <!-- 由 JS 動態渲染分類 -->
+        </div>
+
+        <div class="subfilter-right">
+          <div class="radius-group" role="group" aria-label="搜尋距離範圍">
+            <span class="subfilter-label">範圍</span>
+            <button type="button" class="radius-btn" data-radius="500">500m</button>
+            <button type="button" class="radius-btn is-active" data-radius="1500">1.5km</button>
+            <button type="button" class="radius-btn" data-radius="3000">3km</button>
+          </div>
+
+          <div class="sort-wrap">
+            <i data-lucide="arrow-up-down" class="icon-xs"></i>
+            <select id="sortSelect" class="sort-select" aria-label="排序方式">
+              <option value="distance">距離最近</option>
+              <option value="discount">最划算優先</option>
+              <option value="expiring">即將到期</option>
+              <option value="popular">人氣最高</option>
+            </select>
+          </div>
+
+          <!-- 首頁網格／地圖模式一鍵切換 -->
+          <div class="view-mode-switch" role="group" aria-label="切換顯示模式">
+            <button type="button" id="btnViewGrid" class="view-mode-btn is-active" data-view-mode="grid">
+              <i data-lucide="layout-grid" class="icon-xs"></i>
+              <span>網格</span>
+            </button>
+            <button type="button" id="btnViewMap" class="view-mode-btn" data-view-mode="map">
+              <i data-lucide="map" class="icon-xs"></i>
+              <span>地圖</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主內容區：預設全寬網格首頁，可一鍵切換地圖模式 -->
+    <main class="workspace is-grid-mode" id="workspace">
+      <!-- 優惠清單／網格面板 -->
+      <section class="list-pane" id="listPane" aria-label="附近優惠清單">
+        <div class="list-inner">
+          <!-- 定位狀態與資料摘要 -->
+          <div class="list-meta-bar">
+            <div class="list-meta-left">
+              <h1 class="list-heading">
+                附近共 <strong id="resultCount">0</strong> 檔近期優惠
+              </h1>
+              <span id="scanModeBadge" class="mode-badge">掃描周邊門市中…</span>
+              <button type="button" id="btnCalibrateLocation" class="calibrate-pill hidden" title="點此切至地圖直接點擊您的精確位置">
+                <i data-lucide="crosshair" class="icon-xs"></i>
+                <span id="calibrateText">手動校準位置</span>
+              </button>
+            </div>
+            <div class="list-meta-right">
+              <button type="button" id="btnOnlyPromo" class="promo-toggle-pill" aria-pressed="false" title="只顯示有明確折扣檔期的門市">
+                <i data-lucide="tag" class="icon-xs"></i>
+                <span id="onlyPromoLabel">僅看優惠</span>
+              </button>
+              <button type="button" id="btnRescan" class="btn-text-refresh" title="重新掃描目前範圍優惠">
+                <i data-lucide="refresh-cw" class="icon-xs"></i>
+                <span>重新掃描</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 今日必搶精選橫向推薦 -->
+          <div id="hotPicksSection" class="hot-picks-section hidden">
+            <div class="section-mini-header">
+              <span class="hot-pill">
+                <i data-lucide="flame" class="icon-xs"></i>
+                今日必搶精選
+              </span>
+              <span class="section-mini-sub">高折扣／即將截止優先推薦</span>
+            </div>
+            <div id="hotPicksGrid" class="hot-picks-grid"></div>
+          </div>
+
+          <!-- 載入中骨架屏 -->
+          <div id="loadingSkeleton" class="deals-grid hidden" aria-hidden="true">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+
+          <!-- 優惠卡片主網格 -->
+          <div id="dealsGrid" class="deals-grid"></div>
+
+          <!-- 空狀態提示（智慧提供放大範圍／重設／切地圖） -->
+          <div id="emptyState" class="empty-state hidden">
+            <div class="empty-icon-wrap">
+              <i data-lucide="search-x"></i>
+            </div>
+            <h3 id="emptyTitle">這個條件下暫時沒有符合的門市</h3>
+            <p id="emptyDesc">試試擴大搜尋半徑、顯示全部附近實景門市，或切至地圖點選鄰近區域！</p>
+            <div class="empty-actions">
+              <button type="button" id="btnExpandRadius" class="btn-primary-pill hidden">擴大至 3km 搜尋</button>
+              <button type="button" id="btnResetFilters" class="btn-secondary-pill">顯示全部附近門市</button>
+              <button type="button" id="btnEmptyGoMap" class="btn-ghost">前往地圖點選</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右側互動地圖面板 -->
+      <aside class="map-pane" id="mapPane" aria-label="附近優惠互動地圖">
+        <div id="dealMap" class="leaflet-canvas"></div>
+
+        <!-- 拖曳地圖後出現的「搜尋此區域」浮動按鈕 -->
+        <button type="button" id="btnSearchArea" class="map-floating-search hidden">
+          <i data-lucide="compass" class="icon-sm"></i>
+          <span>以此地圖區域重新查詢</span>
+        </button>
+
+        <!-- 地圖右上角「即時更新」常駐按鈕（桌機與手機地圖模式皆可用） -->
+        <button type="button" id="btnMapLiveRefresh" class="map-live-refresh-btn" title="即時重新掃描此地圖範圍真實門市與優惠">
+          <i data-lucide="refresh-cw" class="icon-xs refresh-spin-icon"></i>
+          <span id="mapRefreshLabel">即時更新</span>
+        </button>
+
+        <!-- 左下角地圖操作提示 -->
+        <div class="map-legend-pill">
+          <span class="legend-dot user"></span><span>雙指滑動移地圖 · 點擊任意處查優惠</span>
+          <span class="legend-sep">·</span>
+          <span class="legend-dot deal"></span><span>點標籤看詳情</span>
+        </div>
+
+        <!-- 地圖右下角快速回到定位鈕 -->
+        <button type="button" id="btnRecenterMap" class="map-recenter-btn" title="回到目前定位中心" aria-label="回到目前定位中心">
+          <i data-lucide="crosshair"></i>
+        </button>
+
+        <!-- 地圖底部選中店家的浮動預覽卡 -->
+        <div id="mapPreviewCard" class="map-preview-card hidden" role="dialog" aria-label="門市優惠預覽"></div>
+      </aside>
+    </main>
+
+    <!-- 手機／平板浮動切換按鈕（地圖／清單） -->
+    <button type="button" id="btnMobileToggleView" class="mobile-view-toggle">
+      <i data-lucide="map" id="mobileToggleIcon" class="icon-sm"></i>
+      <span id="mobileToggleText">展開地圖</span>
+    </button>
+  </div>
+
+  <!-- 優惠詳情 Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-card detail-modal-card">
+      <div class="modal-top-bar">
+        <div id="detailBrandHeader" class="detail-brand-header"></div>
+        <button type="button" class="modal-close-btn" data-close-modal="detailModal" aria-label="關閉詳情">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="detailBody" class="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- 我的收藏側邊抽屜 -->
+  <div id="savedDrawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="我的收藏優惠">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <h2>我的省錢收藏</h2>
+          <p id="savedSummaryText" class="drawer-sub">尚未收藏任何優惠</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-close-modal="savedDrawer" aria-label="關閉收藏">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="savedList" class="saved-list"></div>
+    </div>
+  </div>
+
+  <!-- 社群共創：回報附近新優惠 Modal -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+    <div class="modal-card report-modal-card">
+      <div class="modal-top-bar">
+        <div>
+          <h2 id="reportTitle" class="modal-title">分享附近新發現的優惠</h2>
+          <p class="modal-subtitle">將立即標記在您目前定位周邊並保存於本機清單</p>
+        </div>
+        <button type="button" class="modal-close-btn" data-close-modal="reportModal" aria-label="關閉視窗">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <form id="reportForm" class="report-form">
+        <div class="form-row">
+          <label for="repStore">店家名稱 <span class="req">*</span></label>
+          <input type="text" id="repStore" required placeholder="例如：五桐號 信義店、巷口手工豆花" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="repCategory">餐飲類別</label>
+            <select id="repCategory">
+              <option value="boba">手搖飲品</option>
+              <option value="coffee">咖啡甜點</option>
+              <option value="fastfood">速食炸物</option>
+              <option value="japanese">日式料理</option>
+              <option value="hotpot">火鍋燒肉</option>
+              <option value="brunch">早午餐輕食</option>
+              <option value="local">在地小吃</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="repBadge">精簡亮點標籤 <span class="req">*</span></label>
+            <input type="text" id="repBadge" required maxlength="10" placeholder="例如：買一送一、折$20" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="repSaving">預估省下金額（元）</label>
+          <input type="number" id="repSaving" min="5" max="2000" value="40" />
+        </div>
+
+        <div class="form-row">
+          <label for="repTitle">優惠主標題 <span class="req">*</span></label>
+          <input type="text" id="repTitle" required placeholder="例如：開幕慶全品項大杯第二杯半價" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="repCode">優惠碼（選填）</label>
+            <input type="text" id="repCode" placeholder="無則留空" />
+          </div>
+          <div class="form-row">
+            <label for="repDays">預計剩餘天數</label>
+            <input type="number" id="repDays" min="1" max="60" value="7" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="repDesc">補充說明／適用條件</label>
+          <textarea id="repDesc" rows="2" placeholder="例如：限現場自取，每人限購兩組…"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-ghost" data-close-modal="reportModal">取消</button>
+          <button type="submit" class="btn-primary-pill">發布到附近地圖</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 輕量 Toast 通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- 外部依賴：Leaflet 與 Lucide 圖示庫 -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
