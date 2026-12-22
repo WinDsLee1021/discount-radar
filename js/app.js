@@ -70,6 +70,8 @@ let loadRequestSeq = 0;
 
 // DOM 參照
 const el = {
+  appSplash: document.getElementById('appSplash'),
+  appShell: document.getElementById('appShell'),
   locationControl: document.getElementById('locationControl'),
   btnLocateMe: document.getElementById('btnLocateMe'),
   locateDot: document.getElementById('locateDot'),
@@ -860,10 +862,11 @@ function renderDealsGrid(filtered) {
 
   el.emptyState.classList.add('hidden');
   el.dealsGrid.innerHTML = filtered
-    .map((deal) => {
+    .map((deal, idx) => {
       const isSaved = Boolean(state.savedDealsMap[deal.instanceId]);
       const isSelected = state.selectedDealId === deal.instanceId;
       const cat = CATEGORY_MAP[deal.category] || CATEGORY_MAP.all;
+      const staggerMs = Math.min(idx, 7) * 38;
 
       const statusBadgeHtml = deal.hasOfficialPromo
         ? deal.isUrgent
@@ -876,7 +879,7 @@ function renderDealsGrid(filtered) {
         : deal.address || '附近實景門市';
 
       return `
-        <article class="deal-card ${isSelected ? 'is-selected' : ''}" data-deal-id="${deal.instanceId}">
+        <article class="deal-card is-animated-in ${isSelected ? 'is-selected' : ''}" data-deal-id="${deal.instanceId}" style="--stagger-delay:${staggerMs}ms">
           <div class="card-head">
             <div class="card-brand-wrap">
               <div class="brand-avatar" style="background:${deal.brandBg};color:${deal.brandColor}">
@@ -1332,9 +1335,47 @@ function escapeHtml(str) {
 }
 
 /* ==========================================================================
+   進入 APP 開場動畫控制（約 1.45 秒優雅淡出，支援點擊略過與無障礙降動）
+   ========================================================================== */
+function initSplashIntro() {
+  if (!el.appSplash) return;
+
+  let dismissed = false;
+  const dismissSplash = (instant = false) => {
+    if (dismissed) return;
+    dismissed = true;
+    if (el.appShell) {
+      el.appShell.classList.remove('is-entering');
+      el.appShell.classList.add('is-revealed');
+    }
+    if (instant) {
+      el.appSplash.classList.add('is-done');
+      return;
+    }
+    el.appSplash.classList.add('is-leaving');
+    setTimeout(() => {
+      el.appSplash.classList.add('is-done');
+    }, 500);
+  };
+
+  // 若系統啟用減少動態效果，迅速平滑淡出
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setTimeout(() => dismissSplash(true), 220);
+    return;
+  }
+
+  // 點擊任意處可立即略過開場動畫
+  el.appSplash.addEventListener('click', () => dismissSplash(false), { once: true });
+
+  // 約 1.48 秒完整播完雷達掃描與品牌亮相後，流暢揭開主畫面
+  setTimeout(() => dismissSplash(false), 1480);
+}
+
+/* ==========================================================================
    啟動主程式
    ========================================================================== */
 function bootstrap() {
+  initSplashIntro();
   bindEvents();
   refreshIcons();
 

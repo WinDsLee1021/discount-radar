@@ -26,7 +26,59 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- 進入 APP 開場動畫（淺色暖橘系：餐具 × 雷達掃描覺醒） -->
+  <div id="appSplash" class="app-splash" role="status" aria-label="饗省雷達啟動中" title="點擊可立即略過動畫">
+    <div class="splash-ambient-glow" aria-hidden="true"></div>
+    <div class="splash-content">
+      <div class="splash-stage" aria-hidden="true">
+        <span class="splash-ring r1"></span>
+        <span class="splash-ring r2"></span>
+        <span class="splash-ring r3"></span>
+        <div class="splash-sweep"></div>
+
+        <!-- 雷達掃描浮現的 4 顆輕透美食手搖小氣泡 -->
+        <span class="splash-chip c1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3l-1.5 7"/><path d="M6.5 8h11"/><path d="M8 8l1.2 11a2 2 0 0 0 2 1.8h1.6a2 2 0 0 0 2-1.8L16 8"/>
+            <circle cx="10.8" cy="17.2" r="0.9" fill="currentColor" stroke="none"/><circle cx="13.4" cy="17.5" r="0.9" fill="currentColor" stroke="none"/>
+          </svg>
+        </span>
+        <span class="splash-chip c2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 10h10v5a5 5 0 0 1-10 0v-5z"/><path d="M15 11.5h2a2 2 0 0 1 0 4h-2"/><path d="M8.5 6.5c0-1 .8-1.2.8-2"/><path d="M12 6.5c0-1 .8-1.2.8-2"/>
+          </svg>
+        </span>
+        <span class="splash-chip c3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 11c0-4 14-4 14 0z"/><path d="M4.5 14h15"/><path d="M5.5 17h13v1a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-1z"/>
+          </svg>
+        </span>
+        <span class="splash-chip c4">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14v3a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5v-3z"/><path d="M3 13h2m14 0h2"/><path d="M8 12c1-3 7-3 8 0"/>
+          </svg>
+        </span>
+
+        <!-- 正中央品牌專屬 App Icon -->
+        <div class="splash-logo-card">
+          <img src="./assets/icon.svg" alt="饗省雷達 Discount Radar" class="splash-logo-img" />
+        </div>
+      </div>
+
+      <div class="splash-brand-text">
+        <div class="splash-title-row">
+          <span class="splash-title-zh">饗省雷達</span>
+          <span class="splash-title-en">Discount Radar</span>
+        </div>
+        <p class="splash-tagline">附近連鎖餐廳與手搖飲近期優惠</p>
+        <div class="splash-loader" aria-hidden="true">
+          <span class="splash-loader-bar"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell is-entering" id="appShell">
     <!-- 頂部玻璃感導覽列 -->
     <header class="top-header">
       <div class="header-left">

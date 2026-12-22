@@ -88,13 +88,325 @@ button {
 }
 
 /* ==========================================================================
-   整體框架
+   進入 APP 開場動畫（淺色暖象牙白 × 暖珊瑚橘雷達掃描美學）
+   ========================================================================== */
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-canvas);
+  background-image: url('./assets/bg-food-pattern.svg');
+  background-repeat: repeat;
+  background-size: 320px 320px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-splash.is-leaving {
+  opacity: 0;
+  transform: scale(1.045);
+  pointer-events: none;
+}
+
+.app-splash.is-done {
+  display: none;
+}
+
+.splash-ambient-glow {
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 140, 90, 0.22) 0%,
+    rgba(240, 90, 55, 0.08) 42%,
+    rgba(247, 246, 242, 0) 72%
+  );
+  pointer-events: none;
+  animation: splashGlowBreath 1.8s ease-out forwards;
+}
+
+@keyframes splashGlowBreath {
+  0% { transform: scale(0.65); opacity: 0; }
+  45% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1.12); opacity: 0.85; }
+}
+
+.splash-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 24px;
+}
+
+.splash-stage {
+  position: relative;
+  width: 216px;
+  height: 216px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 三道同心雷達波環 */
+.splash-ring {
+  position: absolute;
+  inset: 50%;
+  width: 108px;
+  height: 108px;
+  margin-left: -54px;
+  margin-top: -54px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(240, 90, 55, 0.36);
+  opacity: 0;
+  animation: splashRadarPulse 1.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.splash-ring.r1 { animation-delay: 0.06s; }
+.splash-ring.r2 {
+  animation-delay: 0.34s;
+  border-color: rgba(240, 90, 55, 0.26);
+}
+.splash-ring.r3 {
+  animation-delay: 0.62s;
+  border-color: rgba(30, 155, 107, 0.24);
+}
+
+@keyframes splashRadarPulse {
+  0% { transform: scale(0.68); opacity: 0; }
+  22% { opacity: 0.9; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+/* 旋轉雷達掃描扇面 */
+.splash-sweep {
+  position: absolute;
+  width: 184px;
+  height: 184px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -20deg,
+    rgba(240, 90, 55, 0.22) 0deg,
+    rgba(255, 150, 102, 0.08) 54deg,
+    rgba(240, 90, 55, 0) 96deg,
+    rgba(240, 90, 55, 0) 360deg
+  );
+  border: 1px dashed rgba(240, 90, 55, 0.16);
+  opacity: 0;
+  animation: splashSweepSpin 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+@keyframes splashSweepSpin {
+  0% { transform: scale(0.75) rotate(-55deg); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: scale(1.06) rotate(135deg); opacity: 0.72; }
+}
+
+/* 四顆掃描浮現的輕透美食手搖小氣泡 */
+.splash-chip {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(24, 24, 27, 0.07);
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.4);
+  animation: splashChipPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.splash-chip svg {
+  width: 17px;
+  height: 17px;
+}
+
+.splash-chip.c1 {
+  top: 16px;
+  right: 26px;
+  color: #1E9B6B;
+  animation-delay: 0.28s;
+}
+
+.splash-chip.c2 {
+  top: 26px;
+  left: 18px;
+  color: #B4692D;
+  animation-delay: 0.42s;
+}
+
+.splash-chip.c3 {
+  bottom: 24px;
+  right: 16px;
+  color: #D97706;
+  animation-delay: 0.54s;
+}
+
+.splash-chip.c4 {
+  bottom: 18px;
+  left: 28px;
+  color: #DC2626;
+  animation-delay: 0.64s;
+}
+
+@keyframes splashChipPop {
+  0% { opacity: 0; transform: scale(0.35) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* 中央專屬餐具×雷達 App Icon */
+.splash-logo-card {
+  position: relative;
+  z-index: 2;
+  width: 92px;
+  height: 92px;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 36px -10px rgba(240, 90, 55, 0.48),
+    0 0 0 6px rgba(255, 255, 255, 0.92);
+  opacity: 0;
+  animation: splashLogoIn 0.68s cubic-bezier(0.22, 1.32, 0.36, 1) 0.04s forwards;
+}
+
+.splash-logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes splashLogoIn {
+  0% { opacity: 0; transform: scale(0.62) rotate(-8deg); }
+  65% { opacity: 1; transform: scale(1.04) rotate(1.5deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+/* 品牌中英字標與流光進度條 */
+.splash-brand-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(12px);
+  animation: splashTextUp 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
+}
+
+@keyframes splashTextUp {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.splash-title-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.splash-title-zh {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.splash-title-en {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+}
+
+.splash-tagline {
+  margin: 6px 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.splash-loader {
+  width: 148px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 24, 27, 0.08);
+  overflow: hidden;
+}
+
+.splash-loader-bar {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #FF8E5E 0%, #F05A37 65%, #1E9B6B 100%);
+  animation: splashProgressFill 1.25s cubic-bezier(0.4, 0, 0.2, 1) 0.16s forwards;
+}
+
+@keyframes splashProgressFill {
+  0% { width: 0%; }
+  45% { width: 64%; }
+  100% { width: 100%; }
+}
+
+/* ==========================================================================
+   整體框架與首頁流暢進場銜接
    ========================================================================== */
 .app-shell {
   display: flex;
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  transition: opacity 0.42s ease, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-shell.is-entering {
+  opacity: 0.92;
+  transform: scale(0.992);
+}
+
+.app-shell.is-revealed {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@keyframes dealCardRise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.deal-card.is-animated-in {
+  animation: dealCardRise 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-splash,
+  .splash-ambient-glow,
+  .splash-ring,
+  .splash-sweep,
+  .splash-chip,
+  .splash-logo-card,
+  .splash-brand-text,
+  .splash-loader-bar,
+  .deal-card.is-animated-in {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* ==========================================================================
