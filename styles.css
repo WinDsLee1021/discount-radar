@@ -1,5 +1,5 @@
 /* ==========================================================================
-   饗省雷達 TasteRadar — 淺色清透系現代介面樣式
+   饗省雷達 Discount Radar — 淺色清透系現代介面樣式
    設計理念：暖象牙白基底、高對比清晰字階、柔霧陰影、雙欄清單與地圖流暢互動
    ========================================================================== */
 
@@ -37,7 +37,6 @@
   --radius-pill: 999px;
 
   --header-h: 68px;
-  --filter-h: 104px;
   --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -73,6 +72,24 @@ button {
 
 .hidden {
   display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mobile-toggle-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .icon-xs {
@@ -364,6 +381,7 @@ button {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   transition: opacity 0.42s ease, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -375,7 +393,7 @@ button {
 
 .app-shell.is-revealed {
   opacity: 1;
-  transform: scale(1);
+  transform: none;
 }
 
 @keyframes dealCardRise {
@@ -708,46 +726,6 @@ button {
   text-overflow: ellipsis;
 }
 
-.area-select-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-}
-
-.area-select-icon {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.area-select {
-  border: none;
-  background: transparent;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  outline: none;
-  padding: 0;
-  margin: 0;
-}
-
-.area-select:hover {
-  color: var(--text-primary);
-}
-
-.select-chevron {
-  position: absolute;
-  right: 8px;
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
 /* 搜尋列 */
 .header-search {
   position: relative;
@@ -957,50 +935,6 @@ button {
 .cat-tab.is-active .cat-count {
   background: rgba(255, 255, 255, 0.2);
   color: #FFFFFF;
-}
-
-.subfilter-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.deal-type-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.deal-type-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.type-chip {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--radius-pill);
-  border: 1px solid transparent;
-  background: var(--bg-surface-soft);
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.type-chip:hover {
-  background: #EAE8E1;
-  color: var(--text-primary);
-}
-
-.type-chip.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent);
 }
 
 .subfilter-right {
@@ -1241,32 +1175,6 @@ button {
   gap: 8px;
 }
 
-.promo-toggle-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  transition: all 0.15s ease;
-}
-
-.promo-toggle-pill:hover {
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-
-.promo-toggle-pill.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .btn-text-refresh {
   display: inline-flex;
   align-items: center;
@@ -1420,6 +1328,11 @@ button {
 .deal-card.is-selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(240, 90, 55, 0.14), var(--shadow-md);
+}
+
+.deal-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .card-head {
@@ -1659,6 +1572,10 @@ button {
 .card-period {
   font-size: 11.5px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
 }
 
 .card-actions {
@@ -1778,20 +1695,12 @@ button {
   gap: 10px;
 }
 
-.card-period {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 145px;
-}
-
 /* ==========================================================================
    右側互動地圖面板
    ========================================================================== */
 .map-pane {
   position: relative;
+  z-index: 10;
   height: 100%;
   border-left: 1px solid var(--border-subtle);
   background: #ECEAE4;
@@ -1901,6 +1810,13 @@ button {
   font-weight: 600;
   color: var(--text-secondary);
   box-shadow: var(--shadow-sm);
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.map-pane.has-preview-open .map-legend-pill {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .legend-dot {
@@ -2335,6 +2251,12 @@ button {
   margin-bottom: 16px;
 }
 
+#btnDetailCopy,
+.detail-code-box .btn-primary-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .code-label {
   font-size: 11.5px;
   font-weight: 600;
@@ -2620,18 +2542,21 @@ button {
 /* ==========================================================================
    響應式設計
    ========================================================================== */
-@media (max-width: 1260px) {
-  .workspace.is-grid-mode .deals-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+@media (max-width: 1360px) {
   .workspace.is-map-mode {
-    grid-template-columns: minmax(360px, 46%) 1fr;
+    grid-template-columns: minmax(360px, 44%) 1fr;
   }
   .workspace.is-map-mode .deals-grid {
     grid-template-columns: 1fr;
   }
   .workspace.is-map-mode .hot-picks-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1260px) {
+  .workspace.is-grid-mode .deals-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -2646,6 +2571,12 @@ button {
   .header-left {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .location-popover {
+    left: auto;
+    right: 0;
+    width: min(340px, calc(100vw - 28px));
   }
 
   .logo-subtitle {
@@ -2670,6 +2601,11 @@ button {
 
   .subfilter-right {
     justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .view-mode-switch {
+    display: none;
   }
 
   .workspace,
@@ -2699,6 +2635,30 @@ button {
 
   .workspace.is-map-mode .map-pane {
     display: block;
+  }
+
+  .map-floating-search {
+    top: 62px;
+  }
+
+  .map-legend-pill {
+    bottom: 74px;
+    left: 12px;
+    max-width: calc(100% - 76px);
+  }
+
+  .map-preview-card {
+    bottom: 76px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+  }
+
+  .toast {
+    top: 84px;
+    bottom: auto;
+    max-width: calc(100vw - 28px);
+    text-align: center;
   }
 
   .hot-picks-grid {

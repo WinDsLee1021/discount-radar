@@ -14,7 +14,7 @@ import {
   estimateWalkMinutes
 } from './geo.js';
 import { fetchNearbyDeals } from './overpass.js';
-import { DealMap, buildMapPreviewCardHtml } from './map.js';
+import { DealMap, buildMapPreviewCardHtml, escapeHtml, sanitizeColor, sanitizeLogoUrl } from './map.js';
 
 const STORAGE_SAVED_KEY = 'tasteradar_saved_deals_v2';
 const STORAGE_LEGACY_SAVED_KEY = 'tasteradar_saved_deals_v1';
@@ -29,17 +29,15 @@ const state = {
     lng: PRESET_AREAS[0].lng,
     label: PRESET_AREAS[0].district,
     accuracy: 0,
-    mode: 'gps', // 'gps' | 'calibrated' | 'map'
-    presetId: ''
+    mode: 'gps' // 'gps' | 'calibrated' | 'map'
   },
   viewMode: 'grid', // 'grid' (首頁預設網格顯示) | 'map' (互動地圖模式)
   radius: 1500,
   category: 'all',
-  onlyPromo: false,
   sortBy: 'distance',
   searchQuery: '',
   deals: [],
-  customDeals: loadJsonStorage(STORAGE_CUSTOM_KEY, []),
+  customDeals: loadCustomDeals(),
   savedDealsMap: loadSavedDealsMap(),
   selectedDealId: null,
   scanMode: 'live_gps',
@@ -50,10 +48,36 @@ const state = {
   pendingMapCenter: null
 };
 
+function isValidLatLng(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+function loadCustomDeals() {
+  const raw = loadJsonStorage(STORAGE_CUSTOM_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (d) =>
+      d &&
+      typeof d === 'object' &&
+      typeof d.instanceId === 'string' &&
+      typeof d.brand === 'string' &&
+      isValidLatLng(d.lat, d.lng)
+  );
+}
+
 function loadSavedDealsMap() {
   const v2 = loadJsonStorage(STORAGE_SAVED_KEY, null);
   if (v2 && typeof v2 === 'object' && !Array.isArray(v2)) {
-    return v2;
+    const cleaned = {};
+    for (const [key, val] of Object.entries(v2)) {
+      if (val && typeof val === 'object' && !Array.isArray(val) && typeof val.brand === 'string') {
+        cleaned[key] = {
+          ...val,
+          instanceId: typeof val.instanceId === 'string' ? val.instanceId : key
+        };
+      }
+    }
+    return cleaned;
   }
   // 清除無法跨區解析的舊版純 ID 收藏，避免角標與抽屜不一致
   try {
@@ -67,6 +91,10 @@ function loadSavedDealsMap() {
 let dealMap = null;
 let toastTimer = null;
 let loadRequestSeq = 0;
+let locationActionSeq = 0;
+let geocodeSeq = 0;
+let lastGeocodeAt = 0;
+let lastModalTriggerEl = null;
 
 // DOM 參照
 const el = {
@@ -96,8 +124,6 @@ const el = {
   scanModeBadge: document.getElementById('scanModeBadge'),
   btnCalibrateLocation: document.getElementById('btnCalibrateLocation'),
   calibrateText: document.getElementById('calibrateText'),
-  btnOnlyPromo: document.getElementById('btnOnlyPromo'),
-  onlyPromoLabel: document.getElementById('onlyPromoLabel'),
   btnRescan: document.getElementById('btnRescan'),
   hotPicksSection: document.getElementById('hotPicksSection'),
   hotPicksGrid: document.getElementById('hotPicksGrid'),
@@ -110,12 +136,14 @@ const el = {
   btnResetFilters: document.getElementById('btnResetFilters'),
   btnEmptyGoMap: document.getElementById('btnEmptyGoMap'),
   workspace: document.getElementById('workspace'),
+  mapPane: document.getElementById('mapPane'),
   btnSearchArea: document.getElementById('btnSearchArea'),
   btnMapLiveRefresh: document.getElementById('btnMapLiveRefresh'),
   mapRefreshLabel: document.getElementById('mapRefreshLabel'),
   btnRecenterMap: document.getElementById('btnRecenterMap'),
   mapPreviewCard: document.getElementById('mapPreviewCard'),
   btnMobileToggleView: document.getElementById('btnMobileToggleView'),
+  mobileToggleIconWrap: document.getElementById('mobileToggleIconWrap'),
   mobileToggleText: document.getElementById('mobileToggleText'),
   detailModal: document.getElementById('detailModal'),
   detailBrandHeader: document.getElementById('detailBrandHeader'),
@@ -131,7 +159,9 @@ const el = {
 function loadJsonStorage(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
   } catch {
     return fallback;
   }
@@ -164,15 +194,47 @@ async function copyText(text, successMsg) {
   try {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
+    return;
   } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    showToast(successMsg);
+    // 退回舊式複製並驗證執行結果
   }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  showToast(ok ? successMsg : '複製失敗，請手動選取內容複製');
+}
+
+function setLocationPopoverOpen(open, restoreFocus = false) {
+  el.locationPopover.classList.toggle('hidden', !open);
+  el.btnLocateMe.setAttribute('aria-expanded', String(open));
+  if (open) {
+    el.geocodeInput.focus();
+    refreshIcons();
+  } else if (restoreFocus) {
+    el.btnLocateMe.focus();
+  }
+}
+
+function closeOverlayModal(modalEl) {
+  if (!modalEl || modalEl.classList.contains('hidden')) return;
+  modalEl.classList.add('hidden');
+  if (lastModalTriggerEl && typeof lastModalTriggerEl.focus === 'function' && document.contains(lastModalTriggerEl)) {
+    lastModalTriggerEl.focus();
+  }
+  lastModalTriggerEl = null;
 }
 
 /* ==========================================================================
@@ -183,16 +245,12 @@ function bindEvents() {
   el.btnLocateMe.addEventListener('click', (e) => {
     e.stopPropagation();
     const isHidden = el.locationPopover.classList.contains('hidden');
-    el.locationPopover.classList.toggle('hidden', !isHidden);
-    if (isHidden) {
-      el.geocodeInput.focus();
-      refreshIcons();
-    }
+    setLocationPopoverOpen(isHidden);
   });
 
   // 彈層內點擊「重抓目前 GPS」
   el.btnTriggerGps.addEventListener('click', () => {
-    el.locationPopover.classList.add('hidden');
+    setLocationPopoverOpen(false);
     locateUser(true, true);
   });
 
@@ -201,14 +259,34 @@ function bindEvents() {
     e.preventDefault();
     const q = el.geocodeInput.value.trim();
     if (!q) return;
+    const reqSeq = ++geocodeSeq;
+    const now = Date.now();
+    const isRapid = now - lastGeocodeAt < 1500;
+    lastGeocodeAt = now;
+
     el.btnGeocodeSubmit.textContent = '搜尋中…';
     el.btnGeocodeSubmit.disabled = true;
-    const results = await geocodeAddress(q);
+    let rawRes = [];
+    let failed = false;
+    try {
+      rawRes = await geocodeAddress(q);
+    } catch {
+      failed = true;
+    }
+    if (reqSeq !== geocodeSeq) return;
     el.btnGeocodeSubmit.textContent = '搜尋';
     el.btnGeocodeSubmit.disabled = false;
 
+    const results = Array.isArray(rawRes) ? rawRes : Array.isArray(rawRes?.results) ? rawRes.results : [];
+    const isRateLimited = Boolean(rawRes?.rateLimited || rawRes?.error === 'rate_limited');
+
     if (results.length === 0) {
-      el.geocodeResults.innerHTML = `<div class="loc-result-detail" style="padding:8px 4px;">找不到「${escapeHtml(q)}」，請試試加上縣市或路名（如：桃園市龜山區長樂里）</div>`;
+      const hintMsg = isRateLimited
+        ? '查詢過於頻繁，上游地名服務暫時受限，請稍候 2 秒後再試。'
+        : failed || isRapid
+        ? `查詢「${escapeHtml(q)}」暫時無回應或過於頻繁，請稍候 2 秒再試，或加上縣市路名（如：桃園市龜山區長樂里）`
+        : `找不到「${escapeHtml(q)}」，請試試加上縣市或路名（如：桃園市龜山區長樂里）`;
+      el.geocodeResults.innerHTML = `<div class="loc-result-detail" style="padding:8px 4px;white-space:normal;line-height:1.45;">${hintMsg}</div>`;
       el.geocodeResults.classList.remove('hidden');
       return;
     }
@@ -228,8 +306,12 @@ function bindEvents() {
     el.geocodeResults.querySelectorAll('[data-geo-idx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const picked = results[Number(btn.dataset.geoIdx)];
-        if (!picked) return;
-        el.locationPopover.classList.add('hidden');
+        if (!picked || !isValidLatLng(picked.lat, picked.lng)) return;
+        ++locationActionSeq;
+        state.pendingMapCenter = null;
+        el.btnSearchArea.classList.add('hidden');
+        el.locateDot.classList.remove('is-loading');
+        setLocationPopoverOpen(false);
         el.geocodeInput.value = '';
         el.geocodeResults.classList.add('hidden');
         state.location = {
@@ -237,8 +319,7 @@ function bindEvents() {
           lng: picked.lng,
           label: picked.shortName,
           accuracy: 10,
-          mode: 'calibrated',
-          presetId: ''
+          mode: 'calibrated'
         };
         el.locationText.textContent = picked.shortName;
         updateCalibrateBadge(10, 'calibrated');
@@ -256,7 +337,7 @@ function bindEvents() {
 
   // 彈層內點擊「直接到地圖上點選精確位置」
   el.btnPickOnMap.addEventListener('click', () => {
-    el.locationPopover.classList.add('hidden');
+    setLocationPopoverOpen(false);
     setViewMode('map');
     showToast('請直接點擊地圖上您所在的精確位置，即可立即鎖定！');
   });
@@ -264,7 +345,7 @@ function bindEvents() {
   // 點擊彈層外部關閉
   document.addEventListener('click', (e) => {
     if (el.locationControl && !el.locationControl.contains(e.target)) {
-      el.locationPopover.classList.add('hidden');
+      setLocationPopoverOpen(false);
     }
   });
 
@@ -307,16 +388,6 @@ function bindEvents() {
     renderAllViews();
   });
 
-  // 「僅看優惠」開關（若存在才綁定）
-  if (el.btnOnlyPromo) {
-    el.btnOnlyPromo.addEventListener('click', () => {
-      state.onlyPromo = !state.onlyPromo;
-      el.btnOnlyPromo.classList.toggle('is-active', state.onlyPromo);
-      el.btnOnlyPromo.setAttribute('aria-pressed', String(state.onlyPromo));
-      renderAllViews();
-    });
-  }
-
   // 重新掃描（清單頂部按鈕）
   el.btnRescan.addEventListener('click', () => {
     triggerLiveRefresh();
@@ -347,11 +418,6 @@ function bindEvents() {
   // 重設篩選
   el.btnResetFilters.addEventListener('click', () => {
     state.category = 'all';
-    state.onlyPromo = false;
-    if (el.btnOnlyPromo) {
-      el.btnOnlyPromo.classList.remove('is-active');
-      el.btnOnlyPromo.setAttribute('aria-pressed', 'false');
-    }
     state.searchQuery = '';
     el.searchInput.value = '';
     el.btnClearSearch.classList.add('hidden');
@@ -362,11 +428,13 @@ function bindEvents() {
   el.btnSearchArea.addEventListener('click', async () => {
     if (!state.pendingMapCenter) return;
     const { lat, lng } = state.pendingMapCenter;
+    state.pendingMapCenter = null;
     await queryAtMapPoint(lat, lng, false);
   });
 
   // 地圖回到目前定位
   el.btnRecenterMap.addEventListener('click', () => {
+    state.pendingMapCenter = null;
     if (dealMap) {
       dealMap.setUserLocation(state.location.lat, state.location.lng, state.radius, true);
       el.btnSearchArea.classList.add('hidden');
@@ -410,14 +478,16 @@ function bindEvents() {
     const saveBtn = e.target.closest('[data-action="toggle-save"]');
     if (saveBtn) {
       toggleSaveDeal(saveBtn.dataset.id);
-      const deal = getAllMergedDeals().find((d) => d.instanceId === saveBtn.dataset.id);
-      if (deal) showMapPreview(deal);
     }
   });
 
   // 開啟收藏抽屜與回報彈窗
-  el.btnOpenSaved.addEventListener('click', openSavedDrawer);
+  el.btnOpenSaved.addEventListener('click', () => {
+    lastModalTriggerEl = el.btnOpenSaved;
+    openSavedDrawer();
+  });
   el.btnOpenReport.addEventListener('click', () => {
+    lastModalTriggerEl = el.btnOpenReport;
     el.reportModal.classList.remove('hidden');
     document.getElementById('repStore').focus();
   });
@@ -425,22 +495,24 @@ function bindEvents() {
   // 關閉 Modal / Drawer
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.getElementById(btn.dataset.closeModal).classList.add('hidden');
+      closeOverlayModal(document.getElementById(btn.dataset.closeModal));
     });
   });
 
   [el.detailModal, el.savedDrawer, el.reportModal].forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.classList.add('hidden');
+      if (e.target === backdrop) closeOverlayModal(backdrop);
     });
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      el.locationPopover.classList.add('hidden');
-      el.detailModal.classList.add('hidden');
-      el.savedDrawer.classList.add('hidden');
-      el.reportModal.classList.add('hidden');
+      if (!el.locationPopover.classList.contains('hidden')) {
+        setLocationPopoverOpen(false, true);
+      }
+      closeOverlayModal(el.detailModal);
+      closeOverlayModal(el.savedDrawer);
+      closeOverlayModal(el.reportModal);
     }
   });
 
@@ -456,13 +528,13 @@ function setViewMode(mode) {
 
   if (el.btnViewGrid) el.btnViewGrid.classList.toggle('is-active', next === 'grid');
   if (el.btnViewMap) el.btnViewMap.classList.toggle('is-active', next === 'map');
+  if (el.btnEmptyGoMap) el.btnEmptyGoMap.classList.toggle('hidden', next === 'map');
 
   if (el.mobileToggleText) {
     el.mobileToggleText.textContent = next === 'map' ? '返回網格' : '展開地圖';
   }
-  const iconEl = document.getElementById('mobileToggleIcon');
-  if (iconEl) {
-    iconEl.setAttribute('data-lucide', next === 'map' ? 'layout-grid' : 'map');
+  if (el.mobileToggleIconWrap) {
+    el.mobileToggleIconWrap.innerHTML = `<i data-lucide="${next === 'map' ? 'layout-grid' : 'map'}" class="icon-sm"></i>`;
     refreshIcons();
   }
 
@@ -488,6 +560,9 @@ function updateCalibrateBadge(accuracy, mode) {
    即時定位與資料載入
    ========================================================================== */
 async function locateUser(showFeedback = false, clearSavedCalibration = false) {
+  const locSeq = ++locationActionSeq;
+  state.pendingMapCenter = null;
+
   if (clearSavedCalibration) {
     try {
       localStorage.removeItem(STORAGE_CALIBRATED_LOC_KEY);
@@ -497,14 +572,13 @@ async function locateUser(showFeedback = false, clearSavedCalibration = false) {
   } else {
     // 若使用者先前在地圖上手動精準校準過位置（例如長樂里），開啟時優先沿用該精準座標
     const saved = loadJsonStorage(STORAGE_CALIBRATED_LOC_KEY, null);
-    if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) {
+    if (saved && isValidLatLng(saved.lat, saved.lng)) {
       state.location = {
         lat: saved.lat,
         lng: saved.lng,
         label: saved.label || '已校準位置',
         accuracy: 10,
-        mode: 'calibrated',
-        presetId: ''
+        mode: 'calibrated'
       };
       el.locationText.textContent = saved.display || saved.label || '已校準位置';
       updateCalibrateBadge(10, 'calibrated');
@@ -518,14 +592,17 @@ async function locateUser(showFeedback = false, clearSavedCalibration = false) {
 
   try {
     const pos = await getCurrentPosition();
+    if (locSeq !== locationActionSeq) return;
+
     const geo = await reverseGeocode(pos.lat, pos.lng);
+    if (locSeq !== locationActionSeq) return;
+
     state.location = {
       lat: pos.lat,
       lng: pos.lng,
       label: geo.shortName,
       accuracy: pos.accuracy || 0,
-      mode: 'gps',
-      presetId: ''
+      mode: 'gps'
     };
     el.locationText.textContent = geo.shortName;
     el.locateDot.classList.remove('is-loading');
@@ -541,6 +618,7 @@ async function locateUser(showFeedback = false, clearSavedCalibration = false) {
     }
     await loadDealsForCurrentLocation();
   } catch (err) {
+    if (locSeq !== locationActionSeq) return;
     el.locateDot.classList.remove('is-loading');
     const fallback = PRESET_AREAS[0];
     state.location = {
@@ -548,8 +626,7 @@ async function locateUser(showFeedback = false, clearSavedCalibration = false) {
       lng: fallback.lng,
       label: fallback.district,
       accuracy: 999,
-      mode: 'gps',
-      presetId: ''
+      mode: 'gps'
     };
     el.locationText.textContent = `${fallback.name}（預設）`;
     updateCalibrateBadge(999, 'gps');
@@ -573,8 +650,10 @@ async function triggerLiveRefresh() {
     return;
   }
   showToast('正在即時掃描最新真實門市 GPS 與優惠…');
-  await loadDealsForCurrentLocation(false, true);
-  showToast(`已即時更新：找到 ${state.liveOsmMatches} 間附近真實門市`);
+  const completed = await loadDealsForCurrentLocation(false, true);
+  if (completed) {
+    showToast(`已即時更新：找到 ${state.liveOsmMatches} 間附近真實門市`);
+  }
 }
 
 /**
@@ -582,6 +661,8 @@ async function triggerLiveRefresh() {
  * 若是由使用者直接點擊地圖（saveCalibration=true），自動記住此精準位置以解決桌機網路定位漂移
  */
 async function queryAtMapPoint(lat, lng, animateMap = true, forceRefresh = false, saveCalibration = false) {
+  const locSeq = ++locationActionSeq;
+  state.pendingMapCenter = null;
   el.btnSearchArea.classList.add('hidden');
   el.locateDot.classList.add('is-loading');
 
@@ -590,8 +671,7 @@ async function queryAtMapPoint(lat, lng, animateMap = true, forceRefresh = false
     lng,
     label: '地圖選取位置',
     accuracy: 10,
-    mode: saveCalibration ? 'calibrated' : 'map',
-    presetId: ''
+    mode: saveCalibration ? 'calibrated' : 'map'
   };
   el.locationText.textContent = '查詢此地點中…';
   updateCalibrateBadge(10, 'calibrated');
@@ -599,7 +679,7 @@ async function queryAtMapPoint(lat, lng, animateMap = true, forceRefresh = false
   const loadPromise = loadDealsForCurrentLocation(animateMap, forceRefresh);
 
   const geo = await reverseGeocode(lat, lng);
-  if (state.location.lat === lat && state.location.lng === lng) {
+  if (locSeq === locationActionSeq) {
     const label = geo.road ? `${geo.shortName} · ${geo.road}` : geo.shortName;
     state.location.label = geo.shortName;
     el.locationText.textContent = label;
@@ -612,8 +692,8 @@ async function queryAtMapPoint(lat, lng, animateMap = true, forceRefresh = false
       });
     }
     showToast(`已精準鎖定查詢位置：${geo.detail}`);
+    el.locateDot.classList.remove('is-loading');
   }
-  el.locateDot.classList.remove('is-loading');
   await loadPromise;
 }
 
@@ -651,18 +731,19 @@ async function loadDealsForCurrentLocation(animateMap = true, forceRefresh = fal
       forceRefresh
     });
 
-    if (reqId !== loadRequestSeq) return;
+    if (reqId !== loadRequestSeq) return false;
     state.deals = result.deals;
     state.scanMode = result.mode;
     state.liveOsmMatches = result.liveOsmMatches;
     state.matchedPromoCount = result.matchedPromoCount || 0;
     state.lastUpdatedAt = result.fetchedAt || '';
+    return true;
   } finally {
     if (reqId === loadRequestSeq) {
       state.isLoading = false;
       setMapRefreshLoading(false);
       el.loadingSkeleton.classList.add('hidden');
-      renderAllViews();
+      renderAllViews(true);
     }
   }
 }
@@ -670,10 +751,60 @@ async function loadDealsForCurrentLocation(animateMap = true, forceRefresh = fal
 /* ==========================================================================
    合併資料、篩選與排序
    ========================================================================== */
+function resolveDealFreshDates(deal) {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const fmt = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+
+  if (Number.isFinite(deal.endAt)) {
+    const startDate = Number.isFinite(deal.createdAt) ? new Date(deal.createdAt) : today;
+    const endDate = new Date(deal.endAt);
+    const endMidnight = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+    const daysLeft = Math.max(0, Math.round((endMidnight - today) / 86400000));
+    return {
+      startStr: fmt(startDate),
+      endStr: fmt(endMidnight),
+      dateRange: `${fmt(startDate)} – ${fmt(endMidnight)}`,
+      daysLeft,
+      isUrgent: daysLeft <= 3
+    };
+  }
+
+  if (Number.isFinite(deal.createdAt)) {
+    const base = new Date(deal.createdAt);
+    const startMidnight = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+    const endMidnight = new Date(startMidnight);
+    endMidnight.setDate(startMidnight.getDate() + Math.max(1, Number(deal.endOffsetDays) || 7));
+    const daysLeft = Math.max(0, Math.round((endMidnight - today) / 86400000));
+    return {
+      startStr: fmt(startMidnight),
+      endStr: fmt(endMidnight),
+      dateRange: `${fmt(startMidnight)} – ${fmt(endMidnight)}`,
+      daysLeft,
+      isUrgent: daysLeft <= 3
+    };
+  }
+
+  if (deal.dateRange && Number.isFinite(deal.daysLeft)) {
+    return {
+      startStr: deal.startStr || '',
+      endStr: deal.endStr || '',
+      dateRange: deal.dateRange,
+      daysLeft: deal.daysLeft,
+      isUrgent: deal.daysLeft <= 3
+    };
+  }
+
+  return resolveDealDates({
+    startOffsetDays: deal.startOffsetDays ?? 0,
+    endOffsetDays: deal.endOffsetDays ?? 7
+  });
+}
+
 function getAllMergedDeals() {
   const customEnriched = state.customDeals.map((d) => {
     const dist = calcDistanceMeters(state.location.lat, state.location.lng, d.lat, d.lng);
-    const dates = resolveDealDates({ startOffsetDays: 0, endOffsetDays: d.endOffsetDays || 7 });
+    const dates = resolveDealFreshDates(d);
     return {
       ...d,
       ...dates,
@@ -694,7 +825,6 @@ function getFilteredDeals() {
 
   const filtered = all.filter((deal) => {
     if (state.category !== 'all' && deal.category !== state.category) return false;
-    if (state.onlyPromo && !deal.hasOfficialPromo) return false;
     if (q) {
       const hay = [
         deal.brand,
@@ -732,14 +862,14 @@ function getFilteredDeals() {
 /* ==========================================================================
    渲染 UI：分類列、精選、卡片、地圖
    ========================================================================== */
-function renderAllViews() {
+function renderAllViews(animateCards = false) {
   const allNearby = getAllMergedDeals();
   const filtered = getFilteredDeals();
 
   renderCategoryTabs(allNearby);
   renderScanStatus(filtered.length);
   renderHotPicks(filtered);
-  renderDealsGrid(filtered);
+  renderDealsGrid(filtered, animateCards);
   updateSavedBadge();
 
   if (dealMap) {
@@ -780,23 +910,33 @@ function renderScanStatus(count) {
 }
 
 function renderHotPicks(filtered) {
-  // 今日必搶精選：僅收錄真正有明確檔期優惠（買一送一／折扣碼／連鎖活動）的門市，不把一般在地小店混入
+  // 今日必搶精選：僅收錄真正有明確檔期優惠的門市，且每品牌限取最近 1 間以提升多樣性
   if (state.searchQuery) {
     el.hotPicksSection.classList.add('hidden');
     return;
   }
 
   const officialPromos = filtered.filter((d) => d.hasOfficialPromo);
-  if (officialPromos.length < 2) {
+  const nearestByBrand = new Map();
+  for (const deal of officialPromos) {
+    const brandKey = deal.id || deal.brand;
+    const prev = nearestByBrand.get(brandKey);
+    if (!prev || deal.distance < prev.distance) {
+      nearestByBrand.set(brandKey, deal);
+    }
+  }
+
+  const uniquePromos = Array.from(nearestByBrand.values());
+  if (uniquePromos.length < 2) {
     el.hotPicksSection.classList.add('hidden');
     return;
   }
 
-  const picks = [...officialPromos]
+  const picks = uniquePromos
     .sort((a, b) => {
       const scoreA = (a.dealType === 'bogo' ? 20 : 0) + (a.isUrgent ? 15 : 0) + (a.discountScore || 0);
       const scoreB = (b.dealType === 'bogo' ? 20 : 0) + (b.isUrgent ? 15 : 0) + (b.discountScore || 0);
-      return scoreB - scoreA;
+      return scoreB - scoreA || a.distance - b.distance;
     })
     .slice(0, 3);
 
@@ -804,7 +944,7 @@ function renderHotPicks(filtered) {
   el.hotPicksGrid.innerHTML = picks
     .map(
       (deal) => `
-      <button type="button" class="hot-mini-card" data-hot-id="${deal.instanceId}">
+      <button type="button" class="hot-mini-card" data-hot-id="${escapeHtml(deal.instanceId)}">
         <div class="hot-mini-top">
           <span class="hot-mini-brand">${escapeHtml(deal.brand)}</span>
           <span class="hot-mini-badge">${escapeHtml(deal.badge)}</span>
@@ -812,7 +952,7 @@ function renderHotPicks(filtered) {
         <p class="hot-mini-title">${escapeHtml(deal.title)}</p>
         <div class="hot-mini-foot">
           <span>${formatDistance(deal.distance)}</span>
-          <span>${deal.isUrgent ? `🔥 剩 ${deal.daysLeft} 天` : `至 ${deal.endStr}`}</span>
+          <span>${deal.isUrgent ? `🔥 剩 ${deal.daysLeft} 天` : `至 ${escapeHtml(deal.endStr)}`}</span>
         </div>
       </button>
     `
@@ -823,6 +963,7 @@ function renderHotPicks(filtered) {
     card.addEventListener('click', () => {
       const deal = picks.find((d) => d.instanceId === card.dataset.hotId);
       if (deal) {
+        lastModalTriggerEl = card;
         selectDealOnMapAndList(deal);
         openDetailModal(deal);
       }
@@ -831,16 +972,17 @@ function renderHotPicks(filtered) {
 }
 
 function buildBrandAvatarInner(deal) {
-  const logoHtml = deal.logoUrl
-    ? `<img class="brand-logo-img" src="${escapeHtml(deal.logoUrl)}" alt="" loading="lazy" onload="if(this.naturalWidth>=24){this.classList.add('is-loaded');this.parentElement.classList.add('has-logo');}" onerror="this.remove();" />`
+  const safeLogoUrl = sanitizeLogoUrl(deal.logoUrl);
+  const logoHtml = safeLogoUrl
+    ? `<img class="brand-logo-img" src="${escapeHtml(safeLogoUrl)}" alt="" loading="lazy" onload="if(this.naturalWidth>=24){this.classList.add('is-loaded');this.parentElement&&this.parentElement.classList.add('has-logo');}" onerror="this.remove();" />`
     : '';
   return `<span class="brand-fallback-mark">${getFallbackIconSvg(deal)}</span>${logoHtml}`;
 }
 
-function renderDealsGrid(filtered) {
+function renderDealsGrid(filtered, animateCards = false) {
   if (filtered.length === 0) {
     el.dealsGrid.innerHTML = '';
-    // 動態調整空狀態智慧按鈕（擴大半徑／顯示全部）
+    // 動態調整空狀態智慧按鈕（擴大半徑／顯示全部／地圖模式隱藏前往地圖）
     if (state.radius < 3000) {
       const nextLabel = state.radius < 1500 ? '1.5km' : '3km';
       el.btnExpandRadius.textContent = `擴大至 ${nextLabel} 搜尋`;
@@ -848,14 +990,11 @@ function renderDealsGrid(filtered) {
     } else {
       el.btnExpandRadius.classList.add('hidden');
     }
-    const hasFilter = state.category !== 'all' || state.onlyPromo || Boolean(state.searchQuery);
+    const hasFilter = state.category !== 'all' || Boolean(state.searchQuery);
     el.btnResetFilters.classList.toggle('hidden', !hasFilter);
-    el.emptyTitle.textContent = state.onlyPromo
-      ? '此範圍暫無符合的連鎖檔期優惠'
-      : '此條件下暫時沒有符合的附近門市';
-    el.emptyDesc.textContent = state.onlyPromo
-      ? '您可以擴大搜尋半徑，或關閉「僅看優惠」瀏覽附近所有真實在地餐飲與手搖好店！'
-      : '試試擴大搜尋半徑、清除篩選條件，或切至地圖點選鄰近商圈位置。';
+    el.btnEmptyGoMap.classList.toggle('hidden', state.viewMode === 'map');
+    el.emptyTitle.textContent = '此條件下暫時沒有符合的附近門市';
+    el.emptyDesc.textContent = '試試擴大搜尋半徑、清除篩選條件，或切至地圖點選鄰近商圈位置。';
     el.emptyState.classList.remove('hidden');
     return;
   }
@@ -867,6 +1006,9 @@ function renderDealsGrid(filtered) {
       const isSelected = state.selectedDealId === deal.instanceId;
       const cat = CATEGORY_MAP[deal.category] || CATEGORY_MAP.all;
       const staggerMs = Math.min(idx, 7) * 38;
+      const safeId = escapeHtml(deal.instanceId);
+      const safeBg = sanitizeColor(deal.brandBg, '#FFF1ED');
+      const safeColor = sanitizeColor(deal.brandColor, '#F05A37');
 
       const statusBadgeHtml = deal.hasOfficialPromo
         ? deal.isUrgent
@@ -879,10 +1021,10 @@ function renderDealsGrid(filtered) {
         : deal.address || '附近實景門市';
 
       return `
-        <article class="deal-card is-animated-in ${isSelected ? 'is-selected' : ''}" data-deal-id="${deal.instanceId}" style="--stagger-delay:${staggerMs}ms">
+        <article class="deal-card ${animateCards ? 'is-animated-in' : ''} ${isSelected ? 'is-selected' : ''}" data-deal-id="${safeId}" tabindex="0" role="group" aria-label="${escapeHtml(deal.brand)}：${escapeHtml(deal.title)}" style="--stagger-delay:${staggerMs}ms">
           <div class="card-head">
             <div class="card-brand-wrap">
-              <div class="brand-avatar" style="background:${deal.brandBg};color:${deal.brandColor}">
+              <div class="brand-avatar" style="background:${safeBg};color:${safeColor}">
                 ${buildBrandAvatarInner(deal)}
               </div>
               <div class="card-store-info">
@@ -890,7 +1032,7 @@ function renderDealsGrid(filtered) {
                 <div class="card-distance-line">
                   <span class="card-distance-strong">${formatDistance(deal.distance)}</span>
                   <span>· 步行 ${deal.walkMinutes} 分</span>
-                  <span>· ${cat.label}</span>
+                  <span>· ${escapeHtml(cat.label)}</span>
                 </div>
               </div>
             </div>
@@ -908,7 +1050,7 @@ function renderDealsGrid(filtered) {
           </div>
 
           <div class="card-badges-row">
-            <span class="deal-highlight-badge" style="background:${deal.brandBg};color:${deal.brandColor}">
+            <span class="deal-highlight-badge" style="background:${safeBg};color:${safeColor}">
               ${escapeHtml(deal.badge)}
             </span>
             ${statusBadgeHtml}
@@ -965,6 +1107,16 @@ function renderDealsGrid(filtered) {
       if (dealMap) dealMap.setHoveredDeal(null);
     });
 
+    cardEl.addEventListener('keydown', (e) => {
+      if (e.target !== cardEl) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        lastModalTriggerEl = cardEl;
+        selectDealOnMapAndList(deal);
+        openDetailModal(deal);
+      }
+    });
+
     cardEl.addEventListener('click', (e) => {
       const saveBtn = e.target.closest('[data-action="save"]');
       if (saveBtn) {
@@ -992,6 +1144,7 @@ function renderDealsGrid(filtered) {
         return;
       }
 
+      lastModalTriggerEl = cardEl;
       selectDealOnMapAndList(deal);
       openDetailModal(deal);
     });
@@ -1017,10 +1170,16 @@ function showMapPreview(deal) {
   const isSaved = Boolean(state.savedDealsMap[deal.instanceId]);
   el.mapPreviewCard.innerHTML = buildMapPreviewCardHtml(deal, isSaved);
   el.mapPreviewCard.classList.remove('hidden');
+  if (el.mapPane) {
+    el.mapPane.classList.add('has-preview-open');
+  }
 }
 
 function hideMapPreview() {
   el.mapPreviewCard.classList.add('hidden');
+  if (el.mapPane) {
+    el.mapPane.classList.remove('has-preview-open');
+  }
   state.selectedDealId = null;
   if (dealMap) {
     dealMap.setActiveDeal(null, false);
@@ -1033,28 +1192,40 @@ function hideMapPreview() {
 function openDetailModal(deal) {
   // 開啟詳情彈窗時自動收起背景地圖預覽氣泡，避免兩個對話框重疊
   el.mapPreviewCard.classList.add('hidden');
-  const isSaved = Boolean(state.savedDealsMap[deal.instanceId]);
+  if (el.mapPane) {
+    el.mapPane.classList.remove('has-preview-open');
+  }
+
+  const freshDates = resolveDealFreshDates(deal);
+  const viewDeal = { ...deal, ...freshDates };
+  const isSaved = Boolean(state.savedDealsMap[viewDeal.instanceId]);
+  const safeBg = sanitizeColor(viewDeal.brandBg, '#FFF1ED');
+  const safeColor = sanitizeColor(viewDeal.brandColor, '#F05A37');
+  const safeDaysLeft = Number.isFinite(Number(viewDeal.daysLeft)) ? Number(viewDeal.daysLeft) : 0;
+  const safeSaving = Number.isFinite(Number(viewDeal.savingAmount)) ? Number(viewDeal.savingAmount) : 0;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    `${deal.brand} ${deal.lat},${deal.lng}`
+    `${viewDeal.brand || ''} ${Number.isFinite(viewDeal.lat) ? viewDeal.lat : ''},${Number.isFinite(viewDeal.lng) ? viewDeal.lng : ''}`
   )}`;
   const searchOfficialUrl = `https://www.google.com/search?q=${encodeURIComponent(
-    deal.searchQuery || `${deal.brand} 最新優惠`
+    viewDeal.searchQuery || `${viewDeal.brand || ''} 最新優惠`
   )}`;
 
-  const statusPillHtml = deal.hasOfficialPromo
-    ? `<span class="${deal.isUrgent ? 'urgent-badge' : 'normal-days-badge'}">${deal.daysLeft === 0 ? '今日截止' : `剩餘 ${deal.daysLeft} 天`}</span>`
+  const statusPillHtml = viewDeal.hasOfficialPromo
+    ? `<span class="${viewDeal.isUrgent ? 'urgent-badge' : 'normal-days-badge'}">${safeDaysLeft === 0 ? '今日截止' : `剩餘 ${safeDaysLeft} 天`}</span>`
     : `<span class="normal-days-badge">依門市現場公告</span>`;
 
-  const savingCellText = deal.savingAmount > 0 ? `約 $${deal.savingAmount} 元` : '依現場菜單優惠';
+  const savingCellText = safeSaving > 0 ? `約 $${safeSaving} 元` : '依現場菜單優惠';
+  const distText = Number.isFinite(viewDeal.distance) ? formatDistance(viewDeal.distance) : '--';
+  const walkText = Number.isFinite(viewDeal.walkMinutes) ? viewDeal.walkMinutes : '--';
 
   el.detailBrandHeader.innerHTML = `
-    <div class="detail-brand-avatar" style="background:${deal.brandBg};color:${deal.brandColor}">
-      ${buildBrandAvatarInner(deal)}
+    <div class="detail-brand-avatar" style="background:${safeBg};color:${safeColor}">
+      ${buildBrandAvatarInner(viewDeal)}
     </div>
     <div>
-      <h2 id="detailTitle" class="detail-store-title">${escapeHtml(deal.storeName || deal.brand)}</h2>
+      <h2 id="detailTitle" class="detail-store-title">${escapeHtml(viewDeal.storeName || viewDeal.brand)}</h2>
       <p class="detail-store-sub">
-        ${formatDistance(deal.distance)} · 步行約 ${deal.walkMinutes} 分鐘 · ${escapeHtml(deal.sourceLabel)}
+        ${distText} · 步行約 ${walkText} 分鐘 · ${escapeHtml(viewDeal.sourceLabel || '')}
       </p>
     </div>
   `;
@@ -1062,22 +1233,22 @@ function openDetailModal(deal) {
   el.detailBody.innerHTML = `
     <div class="detail-hero-box">
       <div class="card-badges-row">
-        <span class="deal-highlight-badge" style="background:${deal.brandBg};color:${deal.brandColor}">
-          ${escapeHtml(deal.badge)}
+        <span class="deal-highlight-badge" style="background:${safeBg};color:${safeColor}">
+          ${escapeHtml(viewDeal.badge)}
         </span>
         ${statusPillHtml}
       </div>
-      <h3 class="detail-hero-title">${escapeHtml(deal.title)}</h3>
-      <p class="detail-hero-desc">${escapeHtml(deal.summary)}</p>
+      <h3 class="detail-hero-title">${escapeHtml(viewDeal.title)}</h3>
+      <p class="detail-hero-desc">${escapeHtml(viewDeal.summary)}</p>
     </div>
 
     ${
-      deal.code
+      viewDeal.code
         ? `
       <div class="detail-code-box">
         <div>
           <div class="code-label">優惠代碼（點右側一鍵複製）</div>
-          <div class="code-value">${escapeHtml(deal.code)}</div>
+          <div class="code-value">${escapeHtml(viewDeal.code)}</div>
         </div>
         <button type="button" id="btnDetailCopy" class="btn-primary-pill">
           <i data-lucide="copy" class="icon-sm"></i>
@@ -1091,35 +1262,38 @@ function openDetailModal(deal) {
     <div class="detail-info-grid">
       <div class="info-cell">
         <div class="info-cell-label">活動期間</div>
-        <div class="info-cell-value">${deal.dateRange}</div>
+        <div class="info-cell-value">${escapeHtml(viewDeal.dateRange || '')}</div>
       </div>
       <div class="info-cell">
         <div class="info-cell-label">預估可省</div>
-        <div class="info-cell-value">${savingCellText}</div>
+        <div class="info-cell-value">${escapeHtml(savingCellText)}</div>
       </div>
       <div class="info-cell" style="grid-column: span 2;">
         <div class="info-cell-label">使用與領取方式</div>
-        <div class="info-cell-value">${escapeHtml(deal.howToUse || '門市現場點餐即享優惠')}</div>
+        <div class="info-cell-value">${escapeHtml(viewDeal.howToUse || '門市現場點餐即享優惠')}</div>
       </div>
       <div class="info-cell" style="grid-column: span 2;">
         <div class="info-cell-label">門市參考位置</div>
-        <div class="info-cell-value">${escapeHtml(deal.address || '定位周邊門市')}</div>
+        <div class="info-cell-value">${escapeHtml(viewDeal.address || '定位周邊門市')}</div>
       </div>
     </div>
 
     <h4 class="detail-section-title">注意事項與細則</h4>
     <ul class="detail-notes">
-      ${(deal.notes || ['實際優惠內容與供應狀況請以門市現場或品牌官方公告為準。'])
+      ${(Array.isArray(viewDeal.notes) && viewDeal.notes.length > 0
+        ? viewDeal.notes
+        : ['實際優惠內容與供應狀況請以門市現場或品牌官方公告為準。']
+      )
         .map((n) => `<li>${escapeHtml(n)}</li>`)
         .join('')}
     </ul>
 
     <div class="detail-action-row">
-      <a href="${mapsUrl}" target="_blank" rel="noopener" class="btn-primary-pill">
+      <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="btn-primary-pill">
         <i data-lucide="navigation" class="icon-sm"></i>
         <span>Google 地圖導航</span>
       </a>
-      <a href="${searchOfficialUrl}" target="_blank" rel="noopener" class="btn-secondary-pill">
+      <a href="${searchOfficialUrl}" target="_blank" rel="noopener noreferrer" class="btn-secondary-pill">
         <i data-lucide="external-link" class="icon-sm"></i>
         <span>查核最新官方公告</span>
       </a>
@@ -1138,19 +1312,26 @@ function openDetailModal(deal) {
   el.detailModal.classList.remove('hidden');
   refreshIcons();
 
+  const closeBtn = el.detailModal.querySelector('[data-close-modal="detailModal"]');
+  if (closeBtn) closeBtn.focus();
+
   const btnCopy = document.getElementById('btnDetailCopy');
   if (btnCopy) {
-    btnCopy.addEventListener('click', () => copyText(deal.code, `已複製優惠碼「${deal.code}」`));
+    btnCopy.addEventListener('click', () => copyText(viewDeal.code, `已複製優惠碼「${viewDeal.code}」`));
   }
 
   document.getElementById('btnDetailSave').addEventListener('click', () => {
-    toggleSaveDeal(deal.instanceId, deal);
-    openDetailModal(deal);
+    toggleSaveDeal(viewDeal.instanceId, viewDeal);
+    const nowSaved = Boolean(state.savedDealsMap[viewDeal.instanceId]);
+    const saveBtnEl = document.getElementById('btnDetailSave');
+    if (saveBtnEl) {
+      saveBtnEl.textContent = nowSaved ? '♥ 已收藏至省錢清單' : '♡ 加入我的收藏';
+    }
   });
 
   document.getElementById('btnDetailShare').addEventListener('click', () => {
-    const shareText = `【附近優惠分享】${deal.brand}｜${deal.badge}\n${deal.title}\n地址：${deal.address}\n期間：${deal.dateRange}${
-      deal.code ? `\n優惠碼：${deal.code}` : ''
+    const shareText = `【附近優惠分享】${viewDeal.brand}｜${viewDeal.badge}\n${viewDeal.title}\n地址：${viewDeal.address}\n期間：${viewDeal.dateRange}${
+      viewDeal.code ? `\n優惠碼：${viewDeal.code}` : ''
     }\n（來自 饗省雷達 Discount Radar）`;
     copyText(shareText, '已複製優惠分享文案，貼上即可傳給朋友！');
   });
@@ -1159,6 +1340,31 @@ function openDetailModal(deal) {
 /* ==========================================================================
    我的收藏抽屜（跨地點持久化保存完整優惠快照，切換地區永不消失）
    ========================================================================== */
+function syncDealSavedUi(instanceId) {
+  const isSaved = Boolean(state.savedDealsMap[instanceId]);
+  updateSavedBadge();
+
+  // 局部更新網格內對應卡片愛心按鈕，避免整頁重繪與重播進場動畫
+  el.dealsGrid.querySelectorAll('.deal-card').forEach((cardEl) => {
+    if (cardEl.dataset.dealId !== instanceId) return;
+    const heartBtn = cardEl.querySelector('[data-action="save"]');
+    if (!heartBtn) return;
+    heartBtn.classList.toggle('is-saved', isSaved);
+    heartBtn.textContent = isSaved ? '♥' : '♡';
+    const label = isSaved ? '取消收藏' : '收藏優惠';
+    heartBtn.title = label;
+    heartBtn.setAttribute('aria-label', label);
+  });
+
+  // 同步已開啟之地圖預覽卡收藏狀態
+  if (!el.mapPreviewCard.classList.contains('hidden') && state.selectedDealId === instanceId) {
+    const activeDeal = getAllMergedDeals().find((d) => d.instanceId === instanceId) || state.savedDealsMap[instanceId];
+    if (activeDeal) {
+      showMapPreview(activeDeal);
+    }
+  }
+}
+
 function toggleSaveDeal(instanceId, dealObj = null) {
   if (state.savedDealsMap[instanceId]) {
     delete state.savedDealsMap[instanceId];
@@ -1166,14 +1372,23 @@ function toggleSaveDeal(instanceId, dealObj = null) {
   } else {
     const found = dealObj || getAllMergedDeals().find((d) => d.instanceId === instanceId);
     if (!found) return;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const computedEndAt = Number.isFinite(found.endAt)
+      ? found.endAt
+      : Number.isFinite(found.daysLeft)
+      ? today.getTime() + found.daysLeft * 86400000
+      : null;
+
     state.savedDealsMap[instanceId] = {
       ...found,
+      endAt: computedEndAt,
       savedAt: Date.now()
     };
     showToast('已加入我的省錢收藏 ♥');
   }
   saveJsonStorage(STORAGE_SAVED_KEY, state.savedDealsMap);
-  renderAllViews();
+  syncDealSavedUi(instanceId);
 }
 
 function updateSavedBadge() {
@@ -1183,22 +1398,26 @@ function updateSavedBadge() {
 }
 
 function openSavedDrawer() {
-  // 直接從持久化快照取出所有收藏，並依目前所在位置即時重算最新距離
+  // 直接從持久化快照取出所有收藏，並依目前所在位置即時重算最新距離與剩餘天數
   const savedDeals = Object.values(state.savedDealsMap)
+    .filter((d) => d && typeof d === 'object')
     .map((d) => {
-      const dist =
-        Number.isFinite(d.lat) && Number.isFinite(d.lng)
-          ? calcDistanceMeters(state.location.lat, state.location.lng, d.lat, d.lng)
-          : d.distance || 0;
+      const dist = isValidLatLng(d.lat, d.lng)
+        ? calcDistanceMeters(state.location.lat, state.location.lng, d.lat, d.lng)
+        : Number.isFinite(d.distance)
+        ? d.distance
+        : 0;
+      const freshDates = resolveDealFreshDates(d);
       return {
         ...d,
+        ...freshDates,
         distance: dist,
         walkMinutes: estimateWalkMinutes(dist)
       };
     })
     .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
 
-  const totalSaving = savedDeals.reduce((sum, d) => sum + (d.savingAmount || 0), 0);
+  const totalSaving = savedDeals.reduce((sum, d) => sum + (Number(d.savingAmount) || 0), 0);
 
   el.savedSummaryText.textContent =
     savedDeals.length > 0
@@ -1215,12 +1434,15 @@ function openSavedDrawer() {
     `;
   } else {
     el.savedList.innerHTML = savedDeals
-      .map(
-        (deal) => `
+      .map((deal) => {
+        const safeId = escapeHtml(deal.instanceId);
+        const safeBg = sanitizeColor(deal.brandBg, '#FFF1ED');
+        const safeColor = sanitizeColor(deal.brandColor, '#F05A37');
+        return `
         <div class="saved-item">
           <div class="saved-item-top">
             <span class="saved-item-brand">${escapeHtml(deal.brand)}</span>
-            <span class="deal-highlight-badge" style="background:${deal.brandBg};color:${deal.brandColor}">
+            <span class="deal-highlight-badge" style="background:${safeBg};color:${safeColor}">
               ${escapeHtml(deal.badge)}
             </span>
           </div>
@@ -1228,13 +1450,13 @@ function openSavedDrawer() {
           <div class="saved-item-foot">
             <span class="card-period">${formatDistance(deal.distance)} · ${escapeHtml(deal.address || deal.dateRange)}</span>
             <div style="display:flex;gap:6px;">
-              <button type="button" class="btn-card-detail" data-saved-open="${deal.instanceId}">看詳情</button>
-              <button type="button" class="btn-ghost" style="height:32px;padding:0 10px;font-size:12px;" data-saved-remove="${deal.instanceId}">移除</button>
+              <button type="button" class="btn-card-detail" data-saved-open="${safeId}">看詳情</button>
+              <button type="button" class="btn-ghost" style="height:32px;padding:0 10px;font-size:12px;" data-saved-remove="${safeId}">移除</button>
             </div>
           </div>
         </div>
-      `
-      )
+      `;
+      })
       .join('');
 
     el.savedList.querySelectorAll('[data-saved-open]').forEach((btn) => {
@@ -1256,6 +1478,8 @@ function openSavedDrawer() {
   }
 
   el.savedDrawer.classList.remove('hidden');
+  const closeBtn = el.savedDrawer.querySelector('[data-close-modal="savedDrawer"]');
+  if (closeBtn) closeBtn.focus();
 }
 
 /* ==========================================================================
@@ -1266,11 +1490,11 @@ function handleReportSubmit(e) {
   const store = document.getElementById('repStore').value.trim();
   const category = document.getElementById('repCategory').value;
   const dealType = 'discount';
-  const badge = document.getElementById('repBadge').value.trim();
+  const badge = document.getElementById('repBadge').value.trim().slice(0, 10);
   const savingAmount = Number(document.getElementById('repSaving').value) || 30;
   const title = document.getElementById('repTitle').value.trim();
   const code = document.getElementById('repCode').value.trim() || null;
-  const days = Math.max(1, Number(document.getElementById('repDays').value) || 7);
+  const days = Math.max(1, Math.min(60, Number(document.getElementById('repDays').value) || 7));
   const desc =
     document.getElementById('repDesc').value.trim() ||
     '由使用者分享的附近實地優惠情報，前往消費前請確認門市現場公告。';
@@ -1281,14 +1505,18 @@ function handleReportSubmit(e) {
   // 稍微偏移一點點座標，避免跟使用者定位藍點完全重疊
   const lat = state.location.lat + (Math.random() - 0.5) * 0.0022;
   const lng = state.location.lng + (Math.random() - 0.5) * 0.0022;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const createdAt = Date.now();
+  const endAt = todayMidnight + days * 86400000;
+  const uniqueId = `custom-${createdAt}-${Math.random().toString(36).slice(2, 6)}`;
 
   const newDeal = {
-    id: `custom-${Date.now()}`,
-    instanceId: `custom-${Date.now()}`,
+    id: uniqueId,
+    instanceId: uniqueId,
     brand: store,
     logoUrl: resolveBrandLogoUrl(store),
     storeName: store,
-    shortMark: store.slice(0, 1),
     brandColor: cat.color,
     brandBg: cat.bg,
     category,
@@ -1304,6 +1532,8 @@ function handleReportSubmit(e) {
     howToUse: code ? `結帳時輸入或出示優惠碼 ${code}` : '現場消費出示或告知活動即可享優惠',
     startOffsetDays: 0,
     endOffsetDays: days,
+    createdAt,
+    endAt,
     tags: ['在地情報', '使用者回報'],
     notes: ['此優惠由您手動新增並儲存在本機瀏覽器中。'],
     address: `${state.location.label}附近（社群回報點位）`,
@@ -1319,31 +1549,37 @@ function handleReportSubmit(e) {
   saveJsonStorage(STORAGE_CUSTOM_KEY, state.customDeals);
 
   el.reportForm.reset();
-  el.reportModal.classList.add('hidden');
+  closeOverlayModal(el.reportModal);
   state.category = 'all';
   renderAllViews();
-  selectDealOnMapAndList(newDeal);
+  const enrichedDeal = getAllMergedDeals().find((d) => d.instanceId === newDeal.instanceId) || {
+    ...newDeal,
+    ...resolveDealFreshDates(newDeal),
+    distance: calcDistanceMeters(state.location.lat, state.location.lng, lat, lng),
+    walkMinutes: estimateWalkMinutes(calcDistanceMeters(state.location.lat, state.location.lng, lat, lng))
+  };
+  selectDealOnMapAndList(enrichedDeal);
   showToast(`已成功發布「${store}」優惠到附近地圖！`);
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /* ==========================================================================
-   進入 APP 開場動畫控制（約 1.45 秒優雅淡出，支援點擊略過與無障礙降動）
+   進入 APP 開場動畫控制（約 1.45 秒優雅淡出，支援點擊／鍵盤略過與無障礙降動）
    ========================================================================== */
 function initSplashIntro() {
   if (!el.appSplash) return;
 
   let dismissed = false;
+  const onSplashKeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+      e.preventDefault();
+      dismissSplash(false);
+    }
+  };
+
   const dismissSplash = (instant = false) => {
     if (dismissed) return;
     dismissed = true;
+    document.removeEventListener('keydown', onSplashKeydown);
     if (el.appShell) {
       el.appShell.classList.remove('is-entering');
       el.appShell.classList.add('is-revealed');
@@ -1364,8 +1600,9 @@ function initSplashIntro() {
     return;
   }
 
-  // 點擊任意處可立即略過開場動畫
+  // 點擊或按鍵盤 Enter / Space / Escape 可立即略過開場動畫
   el.appSplash.addEventListener('click', () => dismissSplash(false), { once: true });
+  document.addEventListener('keydown', onSplashKeydown);
 
   // 約 1.48 秒完整播完雷達掃描與品牌亮相後，流暢揭開主畫面
   setTimeout(() => dismissSplash(false), 1480);
@@ -1383,7 +1620,9 @@ function bootstrap() {
     onSelectDeal: (deal) => {
       state.selectedDealId = deal.instanceId;
       showMapPreview(deal);
-      const card = el.dealsGrid.querySelector(`[data-deal-id="${deal.instanceId}"]`);
+      const card = Array.from(el.dealsGrid.querySelectorAll('.deal-card')).find(
+        (c) => c.dataset.dealId === deal.instanceId
+      );
       if (card) {
         el.dealsGrid.querySelectorAll('.deal-card').forEach((c) => c.classList.remove('is-selected'));
         card.classList.add('is-selected');

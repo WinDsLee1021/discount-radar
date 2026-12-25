@@ -15,36 +15,41 @@ export const CATEGORIES = [
 ];
 
 /**
- * 經實測驗證可取得高清實際品牌圖示的官網來源對照表（25 個台灣常見連鎖品牌）
- * 透過本機 /api/logo 快取代理載入；若店家未收錄或載入失敗，自動維持原本色塊字標配置
+ * 經實測驗證可取得高清實際品牌圖示的官網來源對照表（21 個台灣常見連鎖品牌）
+ * 透過本機 /api/logo 快取代理載入；若店家未收錄或載入失敗，自動維持無文字雙色向量圖示配置
  */
 export const BRAND_LOGO_RULES = [
   { keywords: ['星巴克', 'starbucks'], provider: 'gfv2', domain: 'starbucks.com' },
   { keywords: ['八方雲集'], provider: 'gfv2', domain: 'www.8way.com.tw' },
   { keywords: ['可不可', 'kebuke'], provider: 'gfv2', domain: 'kebuke.com' },
-  { keywords: ['得正', 'dejeng'], provider: 'gfv2', domain: 'dejeng.com' },
+  { keywords: ['得正', 'dejeng', 'de zheng'], provider: 'gfv2', domain: 'dejeng.com' },
   { keywords: ['迷客夏', 'milksha'], provider: 'gfv2', domain: 'milksha.com' },
   { keywords: ['龜記', 'guiji'], provider: 'gfv2', domain: 'guiji-group.com' },
   { keywords: ['一沐日', 'aniceholiday'], provider: 'gfv2', domain: 'aniceholiday.com.tw' },
-  { keywords: ['清心', 'chingshin'], provider: 'gfv2', domain: 'chingshin.tw' },
-  { keywords: ['五桐號', 'wootea'], provider: 'ddg', domain: 'wootea.com' },
+  { keywords: ['清心福全', 'chingshin'], provider: 'gfv2', domain: 'chingshin.tw' },
   { keywords: ['大苑子', 'dayungs'], provider: 'gfv2', domain: 'www.dayungs.com' },
   { keywords: ['珍煮丹', 'truedan'], provider: 'gfv2', domain: 'truedan.com.tw' },
   { keywords: ['comebuy'], provider: 'gfv2', domain: 'comebuy2002.com.tw' },
   { keywords: ['cama', '咖碼'], provider: 'gfv2', domain: 'camacafe.com' },
   { keywords: ['麥當勞', 'mcdonald'], provider: 'gfv2', domain: 'mcdonalds.com' },
   { keywords: ['肯德基', 'kfc'], provider: 'gfv2', domain: 'kfc.com' },
-  { keywords: ['subway', '賽百味'], provider: 'ddg', domain: 'subway.com' },
   { keywords: ['漢堡王', 'burger king'], provider: 'gfv2', domain: 'burgerking.com.tw' },
-  { keywords: ['必勝客', 'pizza hut'], provider: 'gfv2', domain: 'pizzahut.com.tw' },
   { keywords: ['壽司郎', 'sushiro'], provider: 'gfv2', domain: 'sushiro.com.tw' },
-  { keywords: ['爭鮮', 'sushi express'], provider: 'gfv2', domain: 'sushiexpress.com.tw' },
-  { keywords: ['藏壽司', 'kura'], provider: 'gfv2', domain: 'kurasushi.tw' },
+  { keywords: ['爭鮮', 'sushi express', 'sushiexpress'], provider: 'gfv2', domain: 'sushiexpress.com.tw' },
+  { keywords: ['藏壽司', 'kura sushi', 'kurasushi', 'くら寿司'], provider: 'gfv2', domain: 'kurasushi.tw' },
   { keywords: ['吉野家', 'yoshinoya'], provider: 'gfv2', domain: 'yoshinoya.com.tw' },
   { keywords: ['築間', 'jhujian'], provider: 'gfv2', domain: 'jhujian.com.tw' },
-  { keywords: ['q burger', 'qburger'], provider: 'gfv2', domain: 'qburger.com.tw' },
-  { keywords: ['弘爺漢堡', '弘爺'], provider: 'ddg', domain: 'www.hongya88.com.tw' }
+  { keywords: ['q burger', 'qburger', 'q-burger'], provider: 'gfv2', domain: 'qburger.com.tw' }
 ];
+
+function matchLogoKeyword(lowerName, kw) {
+  const k = kw.toLowerCase();
+  if (/^[a-z0-9\s\-']+$/i.test(k)) {
+    const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'i').test(lowerName);
+  }
+  return lowerName.includes(k);
+}
 
 export function resolveBrandLogoUrl(storeName) {
   const lower = (storeName || '').toLowerCase();
@@ -53,7 +58,7 @@ export function resolveBrandLogoUrl(storeName) {
     (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
 
   for (const rule of BRAND_LOGO_RULES) {
-    if (rule.keywords.some((kw) => lower.includes(kw))) {
+    if (rule.keywords.some((kw) => matchLogoKeyword(lower, kw))) {
       const upstream =
         rule.provider === 'ddg'
           ? `https://icons.duckduckgo.com/ip3/${rule.domain}.ico`
@@ -170,15 +175,6 @@ export function getFallbackIconSvg(deal) {
   return svgs[kind] || svgs.fastfood;
 }
 
-export const DEAL_TYPES = [
-  { id: 'all', label: '不限類型' },
-  { id: 'bogo', label: '買一送一' },
-  { id: 'second_half', label: '第二件半價' },
-  { id: 'discount', label: '限時折扣' },
-  { id: 'coupon', label: '折價／優惠碼' },
-  { id: 'member', label: '會員／環保杯' }
-];
-
 /**
  * 台灣熱門示範商圈（當未授權定位或想跨區預先查詢優惠時可一鍵切換）
  */
@@ -257,7 +253,7 @@ export const BRAND_DEALS = [
       '部分百貨商場門市不適用買五送一，請依現場公告為準。',
       '自備環保杯每杯再現折 5 元。'
     ],
-    matchKeywords: ['50嵐', '五十嵐', '50 lan'],
+    matchKeywords: ['50嵐', '五十嵐', '50 lan', '50lan'],
     searchQuery: '50嵐 最新優惠 活動'
   },
   {
@@ -282,6 +278,7 @@ export const BRAND_DEALS = [
     tags: ['優多綠茶', '烏龍綠', '國民手搖'],
     notes: ['自備環保杯每杯再現折 5 元。'],
     matchKeywords: ['清心福全', '清心', 'chingshin'],
+    excludeKeywords: ['素食', '蔬食', '養生', '餐廳', '麵', '飯'],
     searchQuery: '清心福全 最新優惠 活動'
   },
   {
@@ -305,7 +302,8 @@ export const BRAND_DEALS = [
     endOffsetDays: 5,
     tags: ['百香雙響炮', '都可訂', '好友日'],
     notes: ['每人每日限領兩張優惠券，限都可訂自取。'],
-    matchKeywords: ['coco', '都可'],
+    matchKeywords: ['coco都可', '都可茶飲', '都可', 'coco'],
+    excludeKeywords: ['壹番屋', '壱番屋', 'curry', '咖哩', 'bakery', '烘焙', '麵包', '甜點', '餐酒', 'bistro', 'bar', '咖啡', 'cafe', 'coffee', 'thai', '泰式'],
     searchQuery: 'CoCo都可 好友日 優惠'
   },
   {
@@ -456,7 +454,7 @@ export const BRAND_DEALS = [
       '第二杯半價以價低者計，每人每次限購兩組。',
       '加料（凍類、珍珠）依原價另計。'
     ],
-    matchKeywords: ['得正', 'de zheng', 'oolong'],
+    matchKeywords: ['得正', 'dejeng', 'de zheng'],
     searchQuery: '得正 優惠 第二杯半價'
   },
   {
@@ -753,7 +751,7 @@ export const BRAND_DEALS = [
       '供應時間為上午 10:30 後。',
       '飲品可補差價更換玉米濃湯或咖啡。'
     ],
-    matchKeywords: ['摩斯', 'mos burger'],
+    matchKeywords: ['摩斯漢堡', '摩斯', 'mos burger', 'mosburger'],
     searchQuery: '摩斯漢堡 最新優惠 套餐'
   },
   {
@@ -801,7 +799,7 @@ export const BRAND_DEALS = [
     endOffsetDays: 14,
     tags: ['現炸美式炸雞', '全家桶', '宵夜人氣'],
     notes: ['現炸約需等候 15–20 分鐘，建議先去電預訂。'],
-    matchKeywords: ['胖老爹', 'fatdaddy'],
+    matchKeywords: ['胖老爹', 'fatdaddy', 'fat daddy'],
     searchQuery: '胖老爹美式炸雞 菜單 優惠'
   },
   {
@@ -853,6 +851,30 @@ export const BRAND_DEALS = [
     searchQuery: '漢堡王 優惠券 買一送一'
   },
   {
+    id: 'deal-pizzahut',
+    brand: '必勝客 Pizza Hut',
+    shortMark: '必',
+    brandColor: '#DC2626',
+    brandBg: '#FEF2F2',
+    category: 'fastfood',
+    dealType: 'bogo',
+    badge: '買大送大',
+    pinLabel: '買大送大',
+    title: '外帶大比薩買大送大＋PK APP 個人餐優惠券',
+    summary: '外帶單點大比薩享買大送大，平日指定口味大比薩特價 $199，多人聚餐超省荷包。',
+    savingAmount: 450,
+    discountScore: 94,
+    popularity: 94,
+    code: null,
+    howToUse: '透過必勝客官網、PK 雙饗卡 APP 或門市現場外帶點餐即享優惠。',
+    startOffsetDays: -5,
+    endOffsetDays: 14,
+    tags: ['比薩優惠', '買大送大', 'PK雙饗卡'],
+    notes: ['買大送大以價高者計價，部分限定口味依官網公告為準。'],
+    matchKeywords: ['必勝客', 'pizza hut', 'pizzahut'],
+    searchQuery: '必勝客 Pizza Hut 優惠代碼 最新活動'
+  },
+  {
     id: 'deal-sushiro',
     brand: '壽司郎 Sushiro',
     shortMark: '壽',
@@ -880,28 +902,126 @@ export const BRAND_DEALS = [
     searchQuery: '壽司郎 期間限定 優惠'
   },
   {
-    id: 'deal-ichiran-ramen',
-    brand: '連鎖拉麵／日式定食',
+    id: 'deal-sushi-express',
+    brand: '爭鮮迴轉壽司',
+    shortMark: '爭',
+    brandColor: '#E11D48',
+    brandBg: '#FFE4E6',
+    category: 'japanese',
+    dealType: 'member',
+    badge: '會員積點',
+    pinLabel: '積點折現',
+    title: '爭鮮 TW APP 會員消費累點換免費壽司與當月壽星禮',
+    summary: '人氣平價迴轉壽司與外帶餐盒，綁定會員累點折抵並享不定期季節限定新品加量。',
+    savingAmount: 30,
+    discountScore: 80,
+    popularity: 91,
+    code: null,
+    howToUse: '結帳出示爭鮮 TW APP 會員條碼即可累點並兌換當月優惠券。',
+    startOffsetDays: -5,
+    endOffsetDays: 15,
+    tags: ['迴轉壽司', '平價日料', '會員優惠'],
+    notes: ['各門市供應品項與優惠券規範依爭鮮 APP 公告為準。'],
+    matchKeywords: ['爭鮮', 'sushi express', 'sushiexpress'],
+    searchQuery: '爭鮮 優惠 活動 APP'
+  },
+  {
+    id: 'deal-kurasushi',
+    brand: '藏壽司 Kura Sushi',
+    shortMark: '藏',
+    brandColor: '#BE123C',
+    brandBg: '#FFF1F2',
+    category: 'japanese',
+    dealType: 'member',
+    badge: '滿額贈禮',
+    pinLabel: '聯名扭蛋',
+    title: '期間限定聯名扭蛋＋消費滿額打卡贈限量好禮',
+    summary: '每 5 盤抽驚喜扭蛋，搭配季節限定鮪魚／鮭魚豪華握壽司，透過 E 排客預約免久候。',
+    savingAmount: 40,
+    discountScore: 81,
+    popularity: 93,
+    code: null,
+    howToUse: '門市內用消費達指定門檻並追蹤官方粉專／IG 即可兌換當期限定贈品。',
+    startOffsetDays: -4,
+    endOffsetDays: 14,
+    tags: ['迴轉壽司', '扭蛋聯名', 'E排客預約'],
+    notes: ['贈品數量有限，送完為止，依各門市現場公告為準。'],
+    matchKeywords: ['藏壽司', 'kura sushi', 'kurasushi', 'くら寿司'],
+    searchQuery: '藏壽司 最新優惠 聯名扭蛋'
+  },
+  {
+    id: 'deal-coco-ichibanya',
+    brand: 'CoCo壹番屋',
+    shortMark: '咖',
+    brandColor: '#B45309',
+    brandBg: '#FEF3C7',
+    category: 'japanese',
+    dealType: 'discount',
+    badge: '套餐優惠',
+    pinLabel: '加價升級',
+    title: '點購任一咖哩飯加價升級沙拉／湯品／飲品超值套餐',
+    summary: '人氣日式客製化咖哩飯，自由調整飯量與辣度，平日商業午餐與會員點數再享折抵。',
+    savingAmount: 45,
+    discountScore: 81,
+    popularity: 88,
+    code: null,
+    howToUse: '門市內用或外帶自取點購主餐即可加價搭配套餐優惠。',
+    startOffsetDays: -6,
+    endOffsetDays: 16,
+    tags: ['日式咖哩', '客製辣度', '套餐優惠'],
+    notes: ['實際套餐組合與價格依各門市菜單公告為準。'],
+    matchKeywords: ['coco壹番屋', 'coco壱番屋', 'coco curry', '壹番屋'],
+    searchQuery: 'CoCo壹番屋 最新優惠 套餐'
+  },
+  {
+    id: 'deal-ramen',
+    brand: '連鎖日式拉麵',
     shortMark: '麵',
     brandColor: '#BE123C',
     brandBg: '#FFF1F2',
     category: 'japanese',
     dealType: 'member',
+    isMultiBrand: true,
     badge: '免費加麵',
     pinLabel: '免加麵',
-    title: '屯京拉麵／日式連鎖定食：免費升級大碗或加點飲品優惠',
-    summary: '超人氣東京豚骨拉麵與日式牛丼定食，門市用餐享免費加大份量或會員集點折抵。',
+    title: '人氣連鎖拉麵：點購拉麵免費升級大碗或會員贈配料',
+    summary: '濃郁豚骨與東京風拉麵，入座點餐享免費加大份量、加麵優惠或會員集點換溏心蛋。',
     savingAmount: 50,
     discountScore: 82,
     popularity: 88,
     code: null,
-    howToUse: '入座點餐時告知服務人員即可享有免費升級大碗或會員優惠。',
+    howToUse: '入座點餐時告知服務人員欲升級大碗或出示品牌會員券即可享優惠。',
     startOffsetDays: -6,
     endOffsetDays: 15,
     tags: ['豚骨拉麵', '免費加大', '日式連鎖'],
-    notes: ['各連鎖品牌實際加量與折扣規範依門市現場公告為主。'],
-    matchKeywords: ['屯京拉麵', '鬼匠拉麵', '一蘭', '花月嵐', '吉野家', '松屋', 'すき家', 'sukiya', '大戶屋', '爭鮮', '藏壽司', '壽司', 'coco壹番屋'],
-    searchQuery: '屯京拉麵 吉野家 藏壽司 最新優惠'
+    notes: ['各連鎖拉麵品牌實際加量與會員規範依門市現場公告為主。'],
+    matchKeywords: ['屯京拉麵', '鬼匠拉麵', '一蘭', '花月嵐', '一風堂', '鷹流'],
+    searchQuery: '屯京拉麵 一蘭 花月嵐 最新優惠'
+  },
+  {
+    id: 'deal-gyudon',
+    brand: '日式牛丼／定食連鎖',
+    shortMark: '丼',
+    brandColor: '#D97706',
+    brandBg: '#FEF3C7',
+    category: 'japanese',
+    dealType: 'discount',
+    isMultiBrand: true,
+    badge: '套餐省$30',
+    pinLabel: '省$30',
+    title: '人氣牛丼／日式定食升級味噌湯＋小菜套餐現省 $30',
+    summary: '快速飽足的平價日式牛丼、唐揚雞定食與親子丼，搭配官方 APP／LINE 優惠券更划算。',
+    savingAmount: 30,
+    discountScore: 81,
+    popularity: 89,
+    code: null,
+    howToUse: '於門市直接選購超值套餐組合，或結帳出示品牌官方 LINE 優惠券。',
+    startOffsetDays: -5,
+    endOffsetDays: 15,
+    tags: ['日式牛丼', '平價定食', '快速飽足'],
+    notes: ['各品牌適用時段與品項依現場菜單為準。'],
+    matchKeywords: ['吉野家', 'yoshinoya', '松屋', 'すき家', 'sukiya', '大戶屋'],
+    searchQuery: '吉野家 すき家 大戶屋 最新優惠'
   },
   {
     id: 'deal-6owl',
@@ -929,7 +1049,7 @@ export const BRAND_DEALS = [
   },
   {
     id: 'deal-chiba-hotpot',
-    brand: '千葉火鍋／連鎖鍋物',
+    brand: '千葉火鍋',
     shortMark: '鍋',
     brandColor: '#B91C1C',
     brandBg: '#FEE2E2',
@@ -943,13 +1063,63 @@ export const BRAND_DEALS = [
     discountScore: 90,
     popularity: 89,
     code: null,
-    howToUse: '結帳前出示身分證件或品牌會員卡即可享有壽星／會員專屬折扣。',
+    howToUse: '結帳前出示身分證件或千葉享味卡即可享有壽星／會員專屬折扣。',
     startOffsetDays: -5,
     endOffsetDays: 18,
-    tags: ['壽星折扣', '火鍋吃到飽', '連鎖鍋物'],
+    tags: ['壽星折扣', '火鍋吃到飽', '千葉火鍋'],
     notes: ['壽星優惠需出示正本證件並另計清潔服務費。'],
-    matchKeywords: ['千葉火鍋', '火鍋世家', '22:02', '錢都', '肉多多', '老先覺', '三媽臭臭鍋'],
-    searchQuery: '千葉火鍋 火鍋世家 最新優惠'
+    matchKeywords: ['千葉火鍋', '享千葉'],
+    searchQuery: '千葉火鍋 壽星 優惠 最新活動'
+  },
+  {
+    id: 'deal-chain-hotpot',
+    brand: '人氣連鎖涮涮鍋',
+    shortMark: '涮',
+    brandColor: '#DC2626',
+    brandBg: '#FEF2F2',
+    category: 'hotpot',
+    dealType: 'member',
+    isMultiBrand: true,
+    badge: '會員贈肉',
+    pinLabel: '贈肉盤',
+    title: '開鍋享當月壽星／會員入會禮贈肉盤或副餐升級優惠',
+    summary: '人氣連鎖涮涮鍋與特色湯底名店，加入官方會員即可累積點數換肉盤或享壽星加菜禮。',
+    savingAmount: 120,
+    discountScore: 87,
+    popularity: 89,
+    code: null,
+    howToUse: '入座點餐時出示品牌官方 LINE 會員或當月壽星證件即可兌換。',
+    startOffsetDays: -5,
+    endOffsetDays: 18,
+    tags: ['連鎖涮涮鍋', '會員加菜', '壽星優惠'],
+    notes: ['各品牌贈送品項與開鍋低消規範請依門市現場公告為準。'],
+    matchKeywords: ['火鍋世家', '22:02', '錢都', '肉多多'],
+    searchQuery: '錢都 肉多多 火鍋世家 22:02 最新優惠'
+  },
+  {
+    id: 'deal-mini-hotpot',
+    brand: '連鎖百元個人鍋',
+    shortMark: '鍋',
+    brandColor: '#EA580C',
+    brandBg: '#FFEDD5',
+    category: 'hotpot',
+    dealType: 'discount',
+    isMultiBrand: true,
+    badge: '加購省$20',
+    pinLabel: '省$20',
+    title: '點購招牌小火鍋享肉片／滷味小菜加購超值價＋內用白飯飲品',
+    summary: '日常高 CP 值個人麻辣／臭臭鍋，現場開鍋搭配加料組合或外帶優惠超省荷包。',
+    savingAmount: 25,
+    discountScore: 80,
+    popularity: 87,
+    code: null,
+    howToUse: '門市內用或外帶自取直接選購加價升級方案即可享優惠。',
+    startOffsetDays: -6,
+    endOffsetDays: 18,
+    tags: ['平價小火鍋', '個人鍋', '高CP值'],
+    notes: ['各加盟門市自助吧供應內容與外帶折抵依現場公告為準。'],
+    matchKeywords: ['老先覺', '三媽臭臭鍋', '三媽'],
+    searchQuery: '老先覺 三媽臭臭鍋 優惠 活動'
   },
   {
     id: 'deal-jhujian',
@@ -975,7 +1145,7 @@ export const BRAND_DEALS = [
       '每鍋限兌換一份好禮，不可與商業午餐併用。',
       '需另計 10% 清潔服務費。'
     ],
-    matchKeywords: ['築間'],
+    matchKeywords: ['築間', 'jhujian'],
     searchQuery: '築間幸福鍋物 會員 優惠'
   },
   {
@@ -986,6 +1156,7 @@ export const BRAND_DEALS = [
     brandBg: '#FEF2F2',
     category: 'hotpot',
     dealType: 'coupon',
+    isMultiBrand: true,
     badge: '贈菜／現折',
     pinLabel: '贈菜券',
     title: '王品瘋美食 APP 當月壽星 88 折＋週三瘋點數加倍',
@@ -1002,7 +1173,7 @@ export const BRAND_DEALS = [
       '壽星折扣券需於生日前登入 APP 領取。',
       '各品牌門檻與適用餐點依王品瘋美食 APP 說明為主。'
     ],
-    matchKeywords: ['王品', '聚北海道', '原燒', '和牛涮', '青花驕', '陶板屋', '石二鍋'],
+    matchKeywords: ['王品牛排', '王品集團', '聚北海道', '聚日式鍋物', '原燒', '和牛涮', '青花驕', '陶板屋', '石二鍋', '西堤'],
     searchQuery: '王品瘋美食 優惠 壽星'
   },
   {
@@ -1013,6 +1184,7 @@ export const BRAND_DEALS = [
     brandBg: '#E0F2FE',
     category: 'brunch',
     dealType: 'discount',
+    isMultiBrand: true,
     badge: '套餐 $89起',
     pinLabel: '$89餐',
     title: '晨間元氣套餐：吐司／蛋餅＋大杯鮮奶茶現省 $25',
@@ -1028,7 +1200,7 @@ export const BRAND_DEALS = [
     notes: [
       '各門市供應品項略有不同，依現場菜單為準。'
     ],
-    matchKeywords: ['美芝城', 'q burger', '麥味登', '拉亞', '弘爺'],
+    matchKeywords: ['美芝城', 'q burger', 'qburger', 'q-burger', '麥味登', '拉亞', '弘爺'],
     searchQuery: 'Q Burger 麥味登 早午餐 優惠'
   },
   {
@@ -1039,6 +1211,7 @@ export const BRAND_DEALS = [
     brandBg: '#F3E8FF',
     category: 'fastfood',
     dealType: 'discount',
+    isMultiBrand: true,
     badge: '湯品折 $10',
     pinLabel: '省$10',
     title: '招牌鍋貼／水餃滿 10 顆加購酸辣湯或豆漿現折 $10',
@@ -1073,7 +1246,7 @@ export function resolveDealDates(deal) {
   endDate.setDate(today.getDate() + (deal.endOffsetDays ?? 7));
 
   const fmt = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
-  const daysLeft = Math.max(0, Math.ceil((endDate - today) / (1000 * 60 * 60 * 24)));
+  const daysLeft = Math.max(0, Math.round((endDate - today) / (1000 * 60 * 60 * 24)));
 
   return {
     startStr: fmt(startDate),

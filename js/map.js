@@ -1,6 +1,6 @@
 /**
  * Leaflet 互動淺色地圖模組
- * - 採用 CartoDB Voyager 淺色極簡圖磚，與淺色 UI 完美融合
+ * - 採用 OpenStreetMap 標準街道圖磚，搭配柔霧淺色濾鏡與淺色 UI 融合
  * - 自訂 Airbnb 風格圓潤優惠標籤氣泡（Pill Markers）
  * - 支援定位雷達圈、卡片懸停聯動、拖曳後「搜尋此區域」觸發
  */
@@ -9,6 +9,31 @@ import { CATEGORIES, getFallbackIconSvg } from '../data/deals.js';
 import { formatDistance } from './geo.js';
 
 const CATEGORY_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|hsla?\([^;{}<>]+\)|var\(--[a-zA-Z0-9-]+\))$/;
+
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function sanitizeColor(value, fallback = '#F05A37') {
+  const s = String(value ?? '').trim();
+  return SAFE_COLOR_RE.test(s) ? s : fallback;
+}
+
+export function sanitizeLogoUrl(url) {
+  const s = String(url ?? '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s) || /^\.\/api\/logo\?/.test(s)) {
+    return s;
+  }
+  return '';
+}
 
 export class DealMap {
   constructor(containerId, { onSelectDeal, onMapMoved, onMapClick }) {
@@ -23,6 +48,7 @@ export class DealMap {
     this.activeDealId = null;
     this.hoveredDealId = null;
     this.suppressMoveEvent = false;
+    this._suppressResetTimer = null;
   }
 
   init(lat, lng, radiusMeters) {
@@ -52,6 +78,8 @@ export class DealMap {
     this.map.on('moveend', () => {
       if (this.suppressMoveEvent) {
         this.suppressMoveEvent = false;
+        clearTimeout(this._suppressResetTimer);
+        this._suppressResetTimer = null;
         return;
       }
       const center = this.map.getCenter();
@@ -84,7 +112,6 @@ export class DealMap {
    */
   enableTwoFingerPan() {
     const container = this.map.getContainer();
-    let wheelEndTimer = null;
     let lastZoomTime = 0;
 
     // 觸控板雙指滑動平移 / 雙指捏合縮放
@@ -110,25 +137,18 @@ export class DealMap {
           return;
         }
 
-        // 一般雙指滑動：依 deltaX / deltaY 即時平滑移動地圖
+        // 一般雙指滑動：依 deltaX / deltaY 即時平滑移動地圖（panBy 本身即會觸發 moveend）
         const multiplier = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? 120 : 1;
         const dx = e.deltaX * multiplier;
         const dy = e.deltaY * multiplier;
         if (dx !== 0 || dy !== 0) {
           this.map.panBy([dx, dy], { animate: false });
-          clearTimeout(wheelEndTimer);
-          wheelEndTimer = setTimeout(() => {
-            const center = this.map.getCenter();
-            if (this.onMapMoved) {
-              this.onMapMoved({ lat: center.lat, lng: center.lng });
-            }
-          }, 180);
         }
       },
       { passive: false }
     );
 
-    // 觸控螢幕雙指同步滑動平移補強
+    // 觸控螢幕雙指同步滑動平移補強（與 Leaflet touchZoom 協調，避免捏合縮放時抖動）
     let prevTwoFingerMid = null;
     let prevTwoFingerDist = null;
 
@@ -163,9 +183,10 @@ export class DealMap {
           const distDelta = Math.abs(dist - (prevTwoFingerDist || dist));
           const moveDx = prevTwoFingerMid.x - mid.x;
           const moveDy = prevTwoFingerMid.y - mid.y;
+          const moveDist = Math.hypot(moveDx, moveDy);
 
-          // 若兩指間距變化極小（代表使用者在做雙指同向滑動平移而非捏合縮放），即時平移地圖
-          if (distDelta < 10 && (Math.abs(moveDx) > 0.5 || Math.abs(moveDy) > 0.5)) {
+          // 僅在兩指間距幾乎不變且非縮放動畫中時平移，避免與 Leaflet 內建捏合縮放衝突
+          if (!this.map._animatingZoom && distDelta < 4 && moveDist > 1.5) {
             this.map.panBy([moveDx, moveDy], { animate: false });
           }
 
@@ -184,6 +205,37 @@ export class DealMap {
       },
       { passive: true }
     );
+  }
+
+  /**
+   * 執行程式觸發的地圖移動並安全抑制單次 moveend，避免同座標不觸發時旗標殘留
+   */
+  _runProgrammaticMove(fn, isAnimated = false) {
+    clearTimeout(this._suppressResetTimer);
+    this._suppressResetTimer = null;
+    this.suppressMoveEvent = true;
+
+    if (!isAnimated) {
+      try {
+        fn();
+      } finally {
+        this.suppressMoveEvent = false;
+      }
+      return;
+    }
+
+    try {
+      fn();
+    } catch (err) {
+      this.suppressMoveEvent = false;
+      throw err;
+    }
+
+    // 若目標點與目前視角相同導致動畫未觸發 moveend，自動逾時復原旗標
+    this._suppressResetTimer = setTimeout(() => {
+      this.suppressMoveEvent = false;
+      this._suppressResetTimer = null;
+    }, 900);
   }
 
   radiusToZoom(radius) {
@@ -236,19 +288,23 @@ export class DealMap {
       }).addTo(this.map);
     }
 
-    this.suppressMoveEvent = true;
     const zoom = this.radiusToZoom(radiusMeters);
     const size = this.map.getSize();
     const hasVisibleCanvas = size && size.x > 0 && size.y > 0;
+    const useAnimated = Boolean(animate && hasVisibleCanvas);
 
     try {
-      if (animate && hasVisibleCanvas) {
-        this.map.flyTo([lat, lng], zoom, { duration: 0.65 });
-      } else {
-        this.map.setView([lat, lng], zoom, { animate: false });
-      }
+      this._runProgrammaticMove(() => {
+        if (useAnimated) {
+          this.map.flyTo([lat, lng], zoom, { duration: 0.65 });
+        } else {
+          this.map.setView([lat, lng], zoom, { animate: false });
+        }
+      }, useAnimated);
     } catch {
-      this.map.setView([lat, lng], zoom, { animate: false });
+      this._runProgrammaticMove(() => {
+        this.map.setView([lat, lng], zoom, { animate: false });
+      }, false);
     }
   }
 
@@ -260,6 +316,9 @@ export class DealMap {
     this.markers.clear();
 
     deals.forEach((deal) => {
+      if (!deal || !Number.isFinite(deal.lat) || !Number.isFinite(deal.lng)) {
+        return;
+      }
       const cat = CATEGORY_MAP[deal.category] || CATEGORY_MAP.all;
       const isSelected = deal.instanceId === this.activeDealId;
       const pillIcon = this.createPillIcon(deal, cat, isSelected, false);
@@ -316,8 +375,9 @@ export class DealMap {
       this.refreshMarker(instanceId);
       if (panToMarker) {
         const marker = this.markers.get(instanceId);
-        this.suppressMoveEvent = true;
-        this.map.panTo(marker.getLatLng(), { animate: true, duration: 0.45 });
+        this._runProgrammaticMove(() => {
+          this.map.panTo(marker.getLatLng(), { animate: true, duration: 0.45 });
+        }, true);
       }
     }
   }
@@ -346,71 +406,93 @@ export class DealMap {
     if (!this.map || !deal) return;
     if (!Number.isFinite(deal.lat) || !Number.isFinite(deal.lng)) return;
     this.setActiveDeal(deal.instanceId, false);
-    this.suppressMoveEvent = true;
     const size = this.map.getSize();
     const targetZoom = Math.max(this.map.getZoom() || 15, 15);
+    const hasVisibleCanvas = Boolean(size && size.x > 0 && size.y > 0);
     try {
-      if (size && size.x > 0 && size.y > 0) {
-        this.map.flyTo([deal.lat, deal.lng], targetZoom, { duration: 0.55 });
-      } else {
-        this.map.setView([deal.lat, deal.lng], targetZoom, { animate: false });
-      }
+      this._runProgrammaticMove(() => {
+        if (hasVisibleCanvas) {
+          this.map.flyTo([deal.lat, deal.lng], targetZoom, { duration: 0.55 });
+        } else {
+          this.map.setView([deal.lat, deal.lng], targetZoom, { animate: false });
+        }
+      }, hasVisibleCanvas);
     } catch {
-      this.map.setView([deal.lat, deal.lng], targetZoom, { animate: false });
+      this._runProgrammaticMove(() => {
+        this.map.setView([deal.lat, deal.lng], targetZoom, { animate: false });
+      }, false);
     }
   }
 
   invalidateSize() {
     if (this.map) {
       setTimeout(() => {
-        this.map.invalidateSize();
-        if (this.lastTarget) {
-          this.map.setView(
-            [this.lastTarget.lat, this.lastTarget.lng],
-            this.radiusToZoom(this.lastTarget.radiusMeters),
-            { animate: false }
-          );
-        }
+        this._runProgrammaticMove(() => {
+          this.map.invalidateSize();
+          if (this.lastTarget) {
+            this.map.setView(
+              [this.lastTarget.lat, this.lastTarget.lng],
+              this.radiusToZoom(this.lastTarget.radiusMeters),
+              { animate: false }
+            );
+          }
+        }, false);
       }, 120);
     }
   }
 
   escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return escapeHtml(str);
   }
 }
 
 export function buildMapPreviewCardHtml(deal, isSaved) {
-  const logoHtml = deal.logoUrl
-    ? `<img class="brand-logo-img" src="${deal.logoUrl}" alt="" loading="lazy" onload="if(this.naturalWidth>=24){this.classList.add('is-loaded');this.parentElement.classList.add('has-logo');}" onerror="this.remove();" />`
+  const safeLogoUrl = sanitizeLogoUrl(deal.logoUrl);
+  const logoHtml = safeLogoUrl
+    ? `<img class="brand-logo-img" src="${escapeHtml(safeLogoUrl)}" alt="" loading="lazy" onload="if(this.naturalWidth>=24){this.classList.add('is-loaded');this.parentElement&&this.parentElement.classList.add('has-logo');}" onerror="this.remove();" />`
     : '';
+  const safeBg = sanitizeColor(deal.brandBg, '#FFF1ED');
+  const safeColor = sanitizeColor(deal.brandColor, '#F05A37');
+  const safeId = escapeHtml(deal.instanceId);
+  const safeBrand = escapeHtml(deal.brand);
+  const safeBadge = escapeHtml(deal.badge);
+  const safeTitle = escapeHtml(deal.title);
+  const safeAddress = escapeHtml(deal.address || '');
+  const distText = Number.isFinite(deal.distance) ? formatDistance(deal.distance) : '--';
+  const walkText = Number.isFinite(deal.walkMinutes) ? deal.walkMinutes : '--';
+  const periodSuffix =
+    deal.hasOfficialPromo && deal.endStr
+      ? ` · 活動至 ${escapeHtml(deal.endStr)}`
+      : deal.dateRange
+      ? ` · ${escapeHtml(deal.dateRange)}`
+      : '';
+  const latStr = Number.isFinite(deal.lat) ? deal.lat : '';
+  const lngStr = Number.isFinite(deal.lng) ? deal.lng : '';
+  const saveLabel = isSaved ? '取消收藏' : '收藏優惠';
+
   return `
     <div class="map-preview-header">
       <div class="map-preview-brand">
-        <span class="brand-badge-sm" style="background:${deal.brandBg};color:${deal.brandColor}">
+        <span class="brand-badge-sm" style="background:${safeBg};color:${safeColor}">
           <span class="brand-fallback-mark">${getFallbackIconSvg(deal)}</span>
           ${logoHtml}
         </span>
         <div class="map-preview-titles">
-          <h4>${deal.brand}</h4>
-          <span class="map-preview-dist">${formatDistance(deal.distance)} · 步行約 ${deal.walkMinutes} 分鐘</span>
+          <h4>${safeBrand}</h4>
+          <span class="map-preview-dist">${distText} · 步行約 ${walkText} 分鐘</span>
         </div>
       </div>
       <button type="button" class="icon-btn-close" data-action="close-preview" aria-label="關閉預覽">✕</button>
     </div>
     <div class="map-preview-body">
-      <span class="deal-tag-pill" style="background:${deal.brandBg};color:${deal.brandColor}">${deal.badge}</span>
-      <p class="map-preview-title">${deal.title}</p>
-      <p class="map-preview-meta">${deal.address || ''}${deal.hasOfficialPromo && deal.endStr ? ` · 活動至 ${deal.endStr}` : ` · ${deal.dateRange}`}</p>
+      <span class="deal-tag-pill" style="background:${safeBg};color:${safeColor}">${safeBadge}</span>
+      <p class="map-preview-title">${safeTitle}</p>
+      <p class="map-preview-meta">${safeAddress}${periodSuffix}</p>
     </div>
     <div class="map-preview-actions">
-      <button type="button" class="btn-primary-sm" data-action="open-detail" data-id="${deal.instanceId}">查看優惠詳情</button>
-      <a class="btn-ghost-sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(deal.brand + ' ' + deal.lat + ',' + deal.lng)}" target="_blank" rel="noopener">導航</a>
-      <button type="button" class="btn-icon-heart ${isSaved ? 'is-saved' : ''}" data-action="toggle-save" data-id="${deal.instanceId}" aria-label="收藏優惠">
+      <button type="button" class="btn-primary-sm" data-action="open-detail" data-id="${safeId}">查看優惠詳情</button>
+      <a class="btn-ghost-sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${deal.brand || ''} ${latStr},${lngStr}`)}" target="_blank" rel="noopener noreferrer">導航</a>
+      <button type="button" class="btn-icon-heart ${isSaved ? 'is-saved' : ''}" data-action="toggle-save" data-id="${safeId}" title="${saveLabel}" aria-label="${saveLabel}">
         ${isSaved ? '♥' : '♡'}
       </button>
     </div>

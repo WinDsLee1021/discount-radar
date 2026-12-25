@@ -2,7 +2,7 @@
  * 地理位置與高精度定位工具
  * - 使用 watchPosition 短期多次採樣（maximumAge: 0, enableHighAccuracy: true），
  *   自動篩選誤差半徑（accuracy）最小的最精準位置，避免桌機瀏覽器回傳過期或漂移快取
- * - 透過本機 /api/reverse (zoom=18) 取得精確村里與路名
+ * - 透過本機 /api/reverse (zoom=18) 取得精確村里與路名；本機 API 不可用或純靜態環境自動優雅回退直連 Nominatim
  */
 
 export function getCurrentPosition(options = {}) {
@@ -92,9 +92,15 @@ function isLocalServer() {
   );
 }
 
+function makeGeocodeResultList(items, rateLimited = false) {
+  const out = Array.isArray(items) ? [...items] : [];
+  out.rateLimited = Boolean(rateLimited);
+  return out;
+}
+
 /**
  * 精細反向地理編碼（zoom=18，精確至村里與道路）
- * 本機環境走 /api/reverse；GitHub Pages 純靜態 HTTPS 環境自動直連 Nominatim
+ * 本機優先走 /api/reverse；若無後端或請求失敗則自動回退直連 Nominatim
  */
 export async function reverseGeocode(lat, lng) {
   if (isLocalServer()) {
@@ -111,30 +117,32 @@ export async function reverseGeocode(lat, lng) {
         if (data && data.shortName) return data;
       }
     } catch {
-      // ignore
+      // fallback to direct Nominatim below
     }
-  } else {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}&zoom=18&addressdetails=1&accept-language=zh-TW`;
-      const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
-      clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        const addr = data.address || {};
-        const city = addr.city || addr.county || addr.state || '';
-        const district = addr.town || addr.city_district || addr.district || '';
-        const village = addr.suburb || addr.village || addr.neighbourhood || '';
-        const road = addr.road || '';
-        const parts = [...new Set([city, district, village].filter(Boolean))];
-        const shortName = parts.length >= 2 ? parts.slice(-2).join('') : parts.join('') || '目前位置';
-        const detail = [...new Set([city, district, village, road].filter(Boolean))].join(' ') || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        return { shortName, detail, city, district: district || village, village, road };
-      }
-    } catch {
-      // ignore
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}&zoom=18&addressdetails=1&accept-language=zh-TW`;
+    const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      const addr = data.address || {};
+      const city = addr.city || addr.county || addr.state || '';
+      const district = addr.town || addr.city_district || addr.district || '';
+      const village = addr.suburb || addr.village || addr.neighbourhood || '';
+      const road = addr.road || '';
+      const parts = [...new Set([city, district, village].filter(Boolean))];
+      const shortName = parts.length >= 2 ? parts.slice(-2).join('') : parts.join('') || '目前位置';
+      const detail =
+        [...new Set([city, district, village, road].filter(Boolean))].join(' ') ||
+        `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      return { shortName, detail, city, district: district || village, village, road };
     }
+  } catch {
+    // ignore
   }
 
   return {
@@ -142,17 +150,19 @@ export async function reverseGeocode(lat, lng) {
     detail: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
     city: '',
     district: '',
+    village: '',
     road: ''
   };
 }
 
 /**
  * 台灣地名／村里／路名正向地理編碼
- * 本機走 /api/geocode；GitHub Pages 純靜態環境直連 Nominatim (countrycodes=tw)
+ * 本機優先走 /api/geocode；若無後端或失敗自動回退直連 Nominatim (countrycodes=tw)
+ * 回傳值為結果陣列，並附加 `.rateLimited` 布林屬性供前端顯示友善提示
  */
 export async function geocodeAddress(queryText) {
   const q = (queryText || '').trim();
-  if (!q) return [];
+  if (!q) return makeGeocodeResultList([], false);
 
   if (isLocalServer()) {
     try {
@@ -166,13 +176,12 @@ export async function geocodeAddress(queryText) {
       if (res.ok) {
         const data = await res.json();
         if (data && Array.isArray(data.results)) {
-          return data.results;
+          return makeGeocodeResultList(data.results, Boolean(data.rateLimited));
         }
       }
     } catch {
-      // ignore
+      // fallback to direct Nominatim below
     }
-    return [];
   }
 
   try {
@@ -181,10 +190,13 @@ export async function geocodeAddress(queryText) {
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&countrycodes=tw&limit=5&addressdetails=1&accept-language=zh-TW`;
     const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
     clearTimeout(timer);
-    if (!res.ok) return [];
+    if (res.status === 429 || res.status === 629) {
+      return makeGeocodeResultList([], true);
+    }
+    if (!res.ok) return makeGeocodeResultList([], false);
     const arr = await res.json();
-    if (!Array.isArray(arr)) return [];
-    return arr
+    if (!Array.isArray(arr)) return makeGeocodeResultList([], false);
+    const results = arr
       .map((item) => {
         const lat = Number(item.lat);
         const lng = Number(item.lon);
@@ -205,8 +217,9 @@ export async function geocodeAddress(queryText) {
         };
       })
       .filter(Boolean);
+    return makeGeocodeResultList(results, false);
   } catch {
-    return [];
+    return makeGeocodeResultList([], false);
   }
 }
 
@@ -221,7 +234,7 @@ export function calcDistanceMeters(lat1, lng1, lat2, lng2) {
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(Math.max(0, a)), Math.sqrt(Math.max(0, 1 - a))));
 }
 
 export function formatDistance(meters) {

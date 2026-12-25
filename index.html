@@ -6,6 +6,7 @@
   <title>饗省雷達 Discount Radar｜附近餐廳與手搖飲近期優惠</title>
   <meta name="description" content="即時定位查詢附近餐廳、手搖飲、咖啡甜點、速食與火鍋近期優惠，一鍵複製優惠碼、地圖導航與收藏省錢清單。" />
   <meta name="theme-color" content="#F05A37" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="饗省雷達" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -27,7 +28,7 @@
 </head>
 <body>
   <!-- 進入 APP 開場動畫（淺色暖橘系：餐具 × 雷達掃描覺醒） -->
-  <div id="appSplash" class="app-splash" role="status" aria-label="饗省雷達啟動中" title="點擊可立即略過動畫">
+  <div id="appSplash" class="app-splash" role="status" tabindex="0" aria-label="饗省雷達啟動中，點擊或按 Enter 可略過動畫" title="點擊可立即略過動畫">
     <div class="splash-ambient-glow" aria-hidden="true"></div>
     <div class="splash-content">
       <div class="splash-stage" aria-hidden="true">
@@ -97,7 +98,7 @@
 
         <!-- 即時定位當前位置膠囊 ＋ 地名精準搜尋彈層 -->
         <div class="location-control" id="locationControl">
-          <button type="button" id="btnLocateMe" class="locate-pill" title="點擊重新定位或輸入地名精準校準">
+          <button type="button" id="btnLocateMe" class="locate-pill" aria-expanded="false" aria-controls="locationPopover" title="點擊重新定位或輸入地名精準校準">
             <span class="locate-dot" id="locateDot"></span>
             <i data-lucide="map-pin" class="icon-sm"></i>
             <span id="locationText" class="location-text">偵測位置中…</span>
@@ -301,7 +302,9 @@
 
     <!-- 手機／平板浮動切換按鈕（地圖／清單） -->
     <button type="button" id="btnMobileToggleView" class="mobile-view-toggle">
-      <i data-lucide="map" id="mobileToggleIcon" class="icon-sm"></i>
+      <span id="mobileToggleIconWrap" class="mobile-toggle-icon-wrap" aria-hidden="true">
+        <i data-lucide="map" class="icon-sm"></i>
+      </span>
       <span id="mobileToggleText">展開地圖</span>
     </button>
   </div>
@@ -310,7 +313,9 @@
   <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
     <div class="modal-card detail-modal-card">
       <div class="modal-top-bar">
-        <div id="detailBrandHeader" class="detail-brand-header"></div>
+        <div id="detailBrandHeader" class="detail-brand-header">
+          <h2 id="detailTitle" class="sr-only">優惠詳情</h2>
+        </div>
         <button type="button" class="modal-close-btn" data-close-modal="detailModal" aria-label="關閉詳情">
           <i data-lucide="x"></i>
         </button>
