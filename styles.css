@@ -55,6 +55,8 @@ body {
   background: var(--bg-canvas);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-feature-settings: "tnum" 1;
 }
 
@@ -2689,10 +2691,52 @@ button {
   .form-grid-2 {
     grid-template-columns: 1fr;
   }
+
+  /* 防止 iOS / 行動瀏覽器點擊輸入框或選單打字時強制自動縮放（須 >= 16px） */
+  .search-input,
+  .loc-search-input,
+  .sort-select,
+  .form-row input,
+  .form-row select,
+  .form-row textarea {
+    font-size: 16px;
+  }
+
+  .search-input {
+    height: 44px;
+  }
+
+  .loc-search-input {
+    height: 40px;
+  }
+}
+
+/* 觸控裝置（含橫向平板）一律維持輸入框 >= 16px，徹底避免打字自動放大 */
+@media (hover: none) and (pointer: coarse) {
+  .search-input,
+  .loc-search-input,
+  .sort-select,
+  .form-row input,
+  .form-row select,
+  .form-row textarea {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 600px) {
   .workspace.is-grid-mode .deals-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .logo-en {
+    font-size: 10.5px;
+  }
+
+  .locate-pill {
+    max-width: 152px;
+    padding: 0 10px;
+    gap: 5px;
   }
 }
