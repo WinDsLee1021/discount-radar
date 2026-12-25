@@ -2706,6 +2706,11 @@ button {
     height: 44px;
   }
 
+  .search-input::placeholder,
+  .loc-search-input::placeholder {
+    font-size: 14px;
+  }
+
   .loc-search-input {
     height: 40px;
   }
@@ -2730,13 +2735,42 @@ button {
 }
 
 @media (max-width: 480px) {
+  .header-left {
+    gap: 8px;
+  }
+
+  .logo-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .logo-title {
+    font-size: 14.5px;
+  }
+
   .logo-en {
     font-size: 10.5px;
   }
 
   .locate-pill {
-    max-width: 152px;
-    padding: 0 10px;
+    max-width: 146px;
+    height: 34px;
+    padding: 0 9px;
     gap: 5px;
+    font-size: 12px;
+  }
+
+  .subfilter-label {
+    display: none;
+  }
+
+  .radius-btn {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
+  .sort-wrap {
+    padding: 0 8px;
   }
 }
